@@ -1,11 +1,11 @@
 import { createClient, isAuthSessionMissingError, type AuthError, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { randomToken } from './crypto.js';
 import { appUrl, env, HttpError } from './env.js';
-import { must } from './http.js';
 
-// Supabase Auth keeps the password and sends the emails. This app has one owner: the first person to
-// confirm an email and choose a password through the emailed link. Supabase's built-in email service only
-// sends to people in the Supabase organization, so a stranger cannot get that first link.
+// Supabase Auth keeps the password and sends the emails. This app has one owner, and the
+// owner's email is written in the database beforehand (table owner). Nobody can claim the app through the
+// website: any other address gets no link, and could not use one. A password counts only after it was chosen
+// through a link (password_set), so nobody can prepare the account with a password of their own.
 
 export const MIN_PASSWORD = 12;
 const OLD_LINK = 'This link has expired or was already used. Ask for a new one.';
@@ -16,11 +16,12 @@ const authClient = () => createClient(env('SUPABASE_URL'), env('SUPABASE_SECRET_
 }).auth;
 
 const confirmed = (user: User | null) => (user?.email_confirmed_at && user.email?.toLowerCase()) || null;
-/** The owner's email, or null before anyone has set up the account. */
-async function ownerOf(db: SupabaseClient): Promise<string | null> {
+/** The only email that may come in. */
+async function ownerOf(db: SupabaseClient): Promise<string> {
   const { data, error } = await db.from('owner').select('email').maybeSingle();
   if (error) throw new Error(error.message);
-  return data?.email ?? null;
+  if (!data) throw new HttpError(503, "The owner's email is not set yet. The README explains how to set it.");
+  return data.email;
 }
 
 /** Turns the errors the owner can do something about into plain words. */
@@ -38,13 +39,13 @@ export async function checkPassword(db: SupabaseClient, email: string, password:
   if (error && (!error.status || error.status >= 429)) explain(error);
   if (data.session) await auth.signOut({ scope: 'local' }); // the app keeps its own session
   const owner = await ownerOf(db);
-  if (error || !owner || confirmed(data.user) !== owner) throw new HttpError(401, 'That email or password is not right.');
+  if (error || confirmed(data.user) !== owner || !data.user?.app_metadata.password_set) throw new HttpError(401, 'That email or password is not right.');
 }
 
 /** Emails a link for choosing a password: the first one, or a new one. Says nothing about other people's emails. */
 export async function sendLink(db: SupabaseClient, email: string): Promise<void> {
   const owner = await ownerOf(db);
-  if (owner && email.toLowerCase() !== owner) return;
+  if (email.toLowerCase() !== owner) return;
   const settings = await fetch(`${env('SUPABASE_URL').replace(/\/$/, '')}/auth/v1/settings`, { headers: { apikey: env('SUPABASE_SECRET_KEY') } });
   if (!settings.ok) throw new Error(`Supabase Auth settings: status ${settings.status}`);
   if ((await settings.json()).mailer_autoconfirm) throw new HttpError(503, 'Turn on "Confirm email" in Supabase, under Authentication, Sign In / Providers, Email. Without it, Supabase does not check that the email is yours.');
@@ -67,12 +68,9 @@ export async function setPassword(db: SupabaseClient, token: string, password: s
   // Supabase has just checked the token, so its contents can be read as they are.
   const how = error ? [] : (JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).amr ?? []) as { method: string }[];
   if (error || !how.length || how.some((h) => h.method === 'password')) throw new HttpError(401, OLD_LINK);
-  const email = confirmed(data.user), notYours = new HttpError(403, 'This app already has an owner, with another email address.');
-  if (!email || (await ownerOf(db) ?? email) !== email) throw notYours;
-  const saved = await auth.admin.updateUserById(data.user!.id, { password });
+  if (confirmed(data.user) !== await ownerOf(db)) throw new HttpError(403, 'This app belongs to another email address.');
+  const saved = await auth.admin.updateUserById(data.user!.id, { password, app_metadata: { password_set: true } });
   if (saved.error) explain(saved.error);
-  must(await db.from('owner').upsert({ email }, { onConflict: 'only_one', ignoreDuplicates: true }).select('email'));
-  if (await ownerOf(db) !== email) throw notYours; // someone else was first
   const ended = await auth.admin.signOut(token, 'global');
   if (ended.error && !isAuthSessionMissingError(ended.error)) throw ended.error; // the new password usually ends it already
 }
