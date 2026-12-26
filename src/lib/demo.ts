@@ -106,6 +106,10 @@ export const demoStore: Store = {
 const PREVIEW = 'This is the preview with sample data, so nothing was sent. It works after you finish the setup steps.';
 export async function demoApi(path: string, body: any): Promise<unknown> {
   if (path === 'sources' && body.action === 'status') return { GOOGLE_CLIENT_ID: false, GOOGLE_CLIENT_SECRET: false };
+  if (path === 'places') return { area: 'Sample City', more: false, places: [
+    { id: 'node/1', name: 'Sample Smile Dental', phone: '+91 00000 00001', email: '', website: '', address: '12 Sample Road', map: 'https://www.openstreetmap.org/' },
+    { id: 'node/2', name: 'Example Family Clinic', phone: '', email: 'hello@example.com', website: 'https://example.com/', address: '4 Example Street', map: 'https://www.openstreetmap.org/' },
+  ] };
   throw new Error(PREVIEW);
 }
 

@@ -106,6 +106,54 @@ afterEach(async () => { while (background.length) await background.shift(); });
 const post = (body: unknown, cookie = signedIn) => new Request('https://app.test/api/x', { method: 'POST', headers: { cookie }, body: JSON.stringify(body) });
 const settle = async () => { while (background.length) await background.shift(); };
 
+describe('finding businesses', () => {
+  const city = [{ lat: '23.02', lon: '72.57', display_name: 'Ahmedabad, Gujarat, India', boundingbox: ['22.9', '23.1', '72.4', '72.7'] }];
+  const elements = [
+    { type: 'node', id: 1, tags: { name: 'Quiet Dental' } },
+    { type: 'way', id: 2, tags: { name: 'Bright Dental', phone: '+91 1; +91 2', website: 'javascript:alert(1)', 'contact:email': 'hi@bright.example', 'addr:street': 'Ring Road' } },
+    { type: 'node', id: 3, tags: { name: 'bright dental', phone: '+91 1' } },
+    { type: 'node', id: 4 },
+  ];
+  const search = async (body: object, cookie?: string) => (await import('../api/places.js')).POST(post(body, cookie));
+  let queries: string[] = [];
+  beforeEach(() => { queries = []; google = (url, body) => (url.includes('nominatim') ? city : (queries.push(body.data), { elements })); });
+  afterEach(() => { google = () => { throw new Error('unexpected Google call'); }; });
+
+  it('lists each business once, best contact details first, and drops unsafe links', async () => {
+    const r = await (await search({ type: 'dentists', city: 'Ahmedabad' })).json();
+    expect(r).toMatchObject({ area: 'Ahmedabad', more: false });
+    expect(r.places.map((p: any) => p.name)).toEqual(['Bright Dental', 'Quiet Dental']);
+    expect(r.places[0]).toMatchObject({ phone: '+91 1', email: 'hi@bright.example', website: '', address: 'Ring Road' });
+    expect(queries[0]).toContain('["amenity"="dentist"]');
+  });
+
+  it('needs a sign-in, keeps typed text out of the query, and explains problems', async () => {
+    expect((await search({ type: 'Dentists', city: 'Ahmedabad' }, 'none=1')).status).toBe(401);
+    expect(queries).toHaveLength(0);
+    await search({ type: 'solar"];out;["', city: 'Ahmedabad' });
+    expect(queries[0]).toContain('["name"~"solar.*out",i]');
+    google = () => [];
+    expect((await search({ type: 'Dentists', city: 'Nowhere' })).status).toBe(404);
+    google = (url) => (url.includes('nominatim') ? city : new Response('busy', { status: 504 }));
+    expect(await (await search({ type: 'Dentists', city: 'Ahmedabad' })).json()).toMatchObject({ error: expect.stringContaining('busy') });
+  });
+
+  it('lets the Sales agent save a found business once, without seeing its contact details', async () => {
+    const { salesTools } = await import('../server/tools.js');
+    const tools = salesTools({ db: adminDb(), agentId: 'sales', client: null }) as any[];
+    const run = (name: string, input: object) => tools.find((t) => t.name === name).run(input);
+    const seen = await run('find_businesses', { type: 'Dentists', city: 'Ahmedabad' });
+    expect(seen).toContain('Bright Dental');
+    expect(seen).not.toContain('+91 1');
+    expect(await run('add_found_lead', { business_id: 'way/2', interest: 'SEO' })).toContain('"saved":true');
+    expect(await run('add_found_lead', { business_id: 'way/2', interest: 'SEO' })).toContain('already a lead');
+    await expect(run('add_found_lead', { business_id: 'way/99', interest: 'SEO' })).rejects.toThrow();
+    const saved = await as(pg, server, "select phone, interest, notes from leads where company = 'Bright Dental'");
+    expect(saved).toMatchObject([{ phone: '+91 1', interest: 'SEO', notes: expect.stringContaining('OpenStreetMap') }]);
+    await as(pg, server, "delete from leads where company = 'Bright Dental'");
+  });
+});
+
 describe('secrets', () => {
   it('round-trips, and rejects tampering or a different row', () => {
     const s = encrypt('refresh-token', 'row-1');

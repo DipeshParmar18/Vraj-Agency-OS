@@ -111,7 +111,7 @@ After that many requests, those agents use Gemini until the next day, or stop if
 
 ## What agents can and cannot do
 
-They read data, read pages on the client's own website, score leads and save drafts. Jarvis can also add tasks and leads, and start other agents.
+They read data, read pages on the client's own website, find businesses on OpenStreetMap, add and score leads, and save drafts. Jarvis can also add tasks and leads, and start other agents.
 
 They cannot search the web, change ad accounts, publish to websites or send messages. After you approve a draft, you put it live and mark it as done.
 
