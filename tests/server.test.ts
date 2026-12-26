@@ -134,8 +134,11 @@ describe('finding businesses', () => {
     expect(queries[0]).toContain('["name"~"solar.*out",i]');
     google = () => [];
     expect((await search({ type: 'Dentists', city: 'Nowhere' })).status).toBe(404);
-    google = (url) => (url.includes('nominatim') ? city : new Response('busy', { status: 504 }));
+    google = (url) => (url.includes('nominatim') ? city : new Response('no', { status: 400 }));
     expect(await (await search({ type: 'Dentists', city: 'Ahmedabad' })).json()).toMatchObject({ error: expect.stringContaining('busy') });
+    let tries = 0;
+    google = (url) => (url.includes('nominatim') ? city : tries++ ? { elements } : new Response('busy', { status: 504 }));
+    expect((await (await search({ type: 'Dentists', city: 'Ahmedabad' })).json()).places).toHaveLength(2);
   });
 
   it('lets the Sales agent save a found business once, without seeing its contact details', async () => {

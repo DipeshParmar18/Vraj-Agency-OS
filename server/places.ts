@@ -1,32 +1,36 @@
 import { BUSINESS_TYPES, type Place, type PlaceSearch } from '../shared/places.js';
 import { HttpError } from './env.js';
 
-// Both services are free and need no key. They ask apps to name themselves and to search only when someone asks.
+// Both services are free and need no key. The main Overpass server (overpass-api.de) is not for apps like this one,
+// so the search uses Private.coffee, which allows any project. Search only when someone asks.
 const HEADERS = { 'User-Agent': 'agency-lead-finder/1.0', 'Accept-Language': 'en' };
 const MOST = 100;
 /** Half the width of the widest area searched, in degrees: about 25 km. */
 const REACH = 0.23;
 
+/** The free servers often answer "busy" at once and work a moment later, so a busy answer is tried again. */
 async function read(service: string, url: string, init: RequestInit = {}): Promise<any> {
-  const res = await fetch(url, { ...init, headers: { ...HEADERS, ...init.headers }, signal: AbortSignal.timeout(40_000) }).catch(() => null);
-  const body = res?.ok ? await res.json().catch(() => null) : null;
-  if (!body) {
+  for (const wait of [1500, 3000, 5000, 0]) {
+    const res = await fetch(url, { ...init, headers: { ...HEADERS, ...init.headers }, signal: AbortSignal.timeout(40_000) }).catch(() => null);
+    const body = res?.ok ? await res.json().catch(() => null) : null;
+    if (body) return body;
     console.error(service, res?.status ?? 'no answer');
-    throw new HttpError(503, 'The free map service is busy. Wait a minute, then try again.');
+    if (!wait || ![429, 502, 503, 504].includes(res?.status ?? 0)) break;
+    await new Promise((r) => setTimeout(r, wait));
   }
-  return body;
+  throw new HttpError(503, 'The free map service is busy. Wait a minute, then try again.');
 }
 
 const text = (value: unknown, most = 200) => (typeof value === 'string' ? value.trim().slice(0, most) : '');
 /** The map can hold several values split by semicolons. The first one is used. */
 const first = (tags: Record<string, unknown>, ...keys: string[]) => keys.map((k) => text(tags[k]).split(';')[0].trim()).find(Boolean) ?? '';
 
-/** Anyone can edit the map, so a website is kept only when it is a normal web address. */
+/** Anyone can edit the map, so a website is kept only when it is a normal web address, not a Google search. */
 function webAddress(value: string) {
   if (!value) return '';
   try {
     const u = new URL(/^[a-z][a-z\d+.-]*:/i.test(value) ? value : `https://${value}`);
-    return /^https?:$/.test(u.protocol) && u.hostname.includes('.') ? u.href : '';
+    return /^https?:$/.test(u.protocol) && u.hostname.includes('.') && !/(^|\.)google\.[a-z.]+$/.test(u.hostname) ? u.href : '';
   } catch { return ''; }
 }
 
@@ -63,7 +67,7 @@ export async function findPlaces(type: string, city: string): Promise<PlaceSearc
   const box = [Math.max(south, lat - REACH), Math.max(west, lon - REACH), Math.min(north, lat + REACH), Math.min(east, lon + REACH)];
   if (!box.every(Number.isFinite)) throw new HttpError(503, 'The free map service gave an answer that could not be read. Try again.');
   const query = `[out:json][timeout:30][bbox:${box.join()}];(${wanted.map((f) => `nwr${f};`).join('')});out tags 500;`;
-  const found = await read('overpass', 'https://overpass-api.de/api/interpreter', { method: 'POST', body: new URLSearchParams({ data: query }) });
+  const found = await read('overpass', 'https://overpass.private.coffee/api/interpreter', { method: 'POST', body: new URLSearchParams({ data: query }) });
   // A search that ran out of time still answers, with a remark in place of results.
   if (found.remark && !found.elements?.length) throw new HttpError(503, 'That search took too long. Try a smaller area.');
 
