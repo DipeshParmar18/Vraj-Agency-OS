@@ -36,7 +36,7 @@ button { cursor: pointer; }
 .shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100dvh; }
 .side { position: sticky; top: 0; height: calc(100dvh - var(--banner)); display: flex; flex-direction: column; gap: 4px; padding: 18px 12px 12px; background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto; }
 .brand { display: flex; gap: 11px; align-items: center; padding: 0 8px 18px; font-weight: 640; line-height: 1.22; font-size: 14.5px; letter-spacing: -0.01em; }
-.brand img { width: 34px; height: 34px; flex: none; }
+.brand img { width: 42px; height: 42px; flex: none; }
 .nav { display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 9px; color: var(--muted); text-decoration: none; font-weight: 500; border: 0; background: none; width: 100%; text-align: left; }
 .nav:hover { background: var(--sunken); color: var(--text); }
 .nav.active { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
@@ -191,7 +191,7 @@ dialog .in { padding: 14px 22px 22px; }
 /* Sign in */
 .gate { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
 .gate > div { width: min(390px, 100%); display: grid; gap: 22px; }
-.gate img { width: 48px; height: 48px; }
+.gate img { width: 88px; height: 88px; }
 .qr { background: #fff; padding: 12px; border-radius: 12px; width: 184px; }
 
 @media (max-width: 1020px) { .cols, .review { grid-template-columns: minmax(0, 1fr); } .reader { position: static; max-height: none; scroll-margin-top: 64px; } }
@@ -199,7 +199,7 @@ dialog .in { padding: 14px 22px 22px; }
   :root:has(.demo) { --banner: 58px; }
   .shell { display: block; }
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 20; padding: 9px 14px; background: var(--surface); border-bottom: 1px solid var(--line); }
-  .topbar .brand { padding: 0; } .topbar .brand img { width: 30px; height: 30px; }
+  .topbar .brand { padding: 0; } .topbar .brand img { width: 36px; height: 36px; }
   .side { position: fixed; inset: 0 auto 0 0; width: 270px; z-index: 40; transform: translateX(-102%); visibility: hidden; transition: transform 0.2s, visibility 0.2s; }
   .side.open { transform: none; visibility: visible; box-shadow: var(--shadow); }
   .scrim { position: fixed; inset: 0; z-index: 30; border: 0; background: rgb(8 10 14 / 0.5); }
