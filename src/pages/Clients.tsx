@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { agentById } from '../../shared/agents.js';
+import { serviceName } from '../../shared/agents.js';
 import { plural } from '../lib/format.js';
 import { useClients } from '../lib/hooks.js';
 import type { Client } from '../lib/types.js';
@@ -30,7 +30,7 @@ export function Clients() {
           <Link key={c.id} to={`/clients/${c.id}`} className="panel pad stack" style={{ textDecoration: 'none', color: 'inherit' }}>
             <div className="row between" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}><div><h2>{c.name}</h2><span className="muted small">{c.industry || 'No industry set'}</span></div><StatusTag status={c.status} /></div>
             <HealthBar health={c.health} />
-            <div className="row" style={{ gap: 6 }}>{c.services.map((s) => <Tag key={s}>{agentById(s)?.name}</Tag>)}</div>
+            <div className="row" style={{ gap: 6 }}>{c.services.map((s) => <Tag key={s}>{serviceName(s)}</Tag>)}</div>
             <span className="muted small">{plural(c.openTasks, 'open task')}, {plural(c.sources.length, 'data source')}</span>
           </Link>
         ))}</div>

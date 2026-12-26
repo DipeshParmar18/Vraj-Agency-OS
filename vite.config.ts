@@ -1,7 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { existsSync } from 'node:fs';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
-import { assertPublicKey, firstEnv, PUBLIC_SUPABASE } from './server/supabase-env.js';
 
 /** Runs the files in /api during `npm run dev`, the same way Vercel does in production. */
 function localApi(): Plugin {
@@ -30,15 +29,12 @@ function localApi(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   if (mode !== 'test') Object.assign(process.env, { ...loadEnv(mode, process.cwd(), ''), ...process.env });
   return {
     plugins: [react(), localApi()],
     build: { target: 'es2023' },
-    // Only these two values reach the browser.
-    define: {
-      'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(firstEnv(PUBLIC_SUPABASE.url)),
-      'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(assertPublicKey(firstEnv(PUBLIC_SUPABASE.key))),
-    },
+    // The preview with sample data: on request, or on your computer before setup. No setting or key reaches the browser.
+    define: { 'import.meta.env.VITE_DEMO': JSON.stringify(process.env.VITE_DEMO === '1' || (command === 'serve' && mode === 'development' && !process.env.SUPABASE_URL) ? '1' : '') },
   };
 });

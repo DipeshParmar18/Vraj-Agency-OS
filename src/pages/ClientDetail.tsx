@@ -1,12 +1,13 @@
 import { ArrowLeft, ChevronRight, ExternalLink, Pencil, Play, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, NavLink, useNavigate, useParams } from 'react-router';
-import { agentById } from '../../shared/agents.js';
+import { serviceName } from '../../shared/agents.js';
 import { goalReach } from '../../shared/health.js';
 import { compare, daysAgo, sourceById, SOURCES, type MetricRow, type SourceId } from '../../shared/metrics.js';
 import { day, metric, money, when } from '../lib/format.js';
 import { useClients } from '../lib/hooks.js';
 import { refresh, store, useTable } from '../lib/store.js';
+import { useTeam } from '../lib/team.js';
 import type { Goal, Job, Task, WorkItem } from '../lib/types.js';
 import { AgentIcon, attempt, Empty, Field, Form, Head, HealthBar, Loading, Notice, Panel, Tag, toast } from '../ui/bits.js';
 import { Chart } from '../ui/Chart.js';
@@ -66,7 +67,7 @@ function Overview({ c }: { c: Full }) {
       </div>
       <Panel title="Details"><div className="pad stack">
         <dl className="dl"><dt>Industry</dt><dd>{c.industry || 'Not set'}</dd><dt>Contract</dt><dd>{c.contract}</dd><dt>Monthly value</dt><dd className="num">{money(c.monthly_value)}</dd><dt>Client since</dt><dd>{day(c.created_at)}</dd></dl>
-        <div className="row" style={{ gap: 6 }}>{c.services.map((s) => <Tag key={s}>{agentById(s)?.name}</Tag>)}</div>
+        <div className="row" style={{ gap: 6 }}>{c.services.map((s) => <Tag key={s}>{serviceName(s)}</Tag>)}</div>
         <button className="btn plain danger" style={{ justifySelf: 'start', paddingLeft: 0 }} onClick={remove}>Delete client</button>
       </div></Panel>
     </div>
@@ -126,18 +127,20 @@ function Performance({ c }: { c: Full }) {
 }
 
 function WorkList({ items, none }: { items: WorkItem[]; none: string }) {
+  const { agentName } = useTeam();
   if (!items.length) return <Empty title={none} />;
   const label = { pending: ['', 'Waiting'], approved: ['info', 'Approved'], applied: ['good', 'Done'], rejected: ['bad', 'Rejected'] } as const;
-  return <div className="list">{items.map((w) => <Link key={w.id} to={`/approvals?item=${w.id}`}><AgentIcon id={w.agent_id} /><div className="grow"><b>{w.title}</b><span className="muted small">{agentById(w.agent_id)?.name}, {when(w.created_at)}</span></div><Tag tone={label[w.status][0]}>{label[w.status][1]}</Tag><ChevronRight size={17} aria-hidden /></Link>)}</div>;
+  return <div className="list">{items.map((w) => <Link key={w.id} to={`/approvals?item=${w.id}`}><AgentIcon id={w.agent_id} /><div className="grow"><b>{w.title}</b><span className="muted small">{agentName(w.agent_id)}, {when(w.created_at)}</span></div><Tag tone={label[w.status][0]}>{label[w.status][1]}</Tag><ChevronRight size={17} aria-hidden /></Link>)}</div>;
 }
 
 function Work({ c }: { c: Full }) {
+  const { agentName } = useTeam();
   const items = useTable<WorkItem>('work_items', { eq: { client_id: c.id }, order: 'created_at', limit: 200 });
   const jobs = useTable<Job>('agent_jobs', { eq: { client_id: c.id }, order: 'created_at', limit: 20 });
   return (
     <div className="cols">
       <Panel title="Drafts">{!items.data ? <Loading /> : <WorkList items={items.data} none="No drafts yet." />}</Panel>
-      <Panel title="Runs">{!jobs.data ? <Loading /> : !jobs.data.length ? <Empty title="No runs yet." /> : <div className="list">{jobs.data.map((j) => <div key={j.id} style={{ alignItems: 'flex-start' }}><AgentIcon id={j.agent_id} /><div className="grow"><b>{agentById(j.agent_id)?.name}</b><span className="muted small">{when(j.created_at)}</span>{(j.error || j.result) && <p className="small" style={{ marginTop: 4 }}>{j.error || j.result}</p>}</div><JobTag job={j} /></div>)}</div>}</Panel>
+      <Panel title="Runs">{!jobs.data ? <Loading /> : !jobs.data.length ? <Empty title="No runs yet." /> : <div className="list">{jobs.data.map((j) => <div key={j.id} style={{ alignItems: 'flex-start' }}><AgentIcon id={j.agent_id} /><div className="grow"><b>{agentName(j.agent_id)}</b><span className="muted small">{when(j.created_at)}</span>{(j.error || j.result) && <p className="small" style={{ marginTop: 4 }}>{j.error || j.result}</p>}</div><JobTag job={j} /></div>)}</div>}</Panel>
     </div>
   );
 }

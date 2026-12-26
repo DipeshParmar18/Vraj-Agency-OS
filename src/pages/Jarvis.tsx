@@ -2,6 +2,7 @@ import { ArrowUp, Mic, Plus, Square, Trash2, Volume2, VolumeX } from 'lucide-rea
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { askJarvis, refresh, store, useTable } from '../lib/store.js';
+import { useTeam } from '../lib/team.js';
 import type { Conversation, Message } from '../lib/types.js';
 import { attempt, Markdown, Notice } from '../ui/bits.js';
 
@@ -9,10 +10,11 @@ const DOING: Record<string, string> = {
   get_agency_overview: 'Looking across the agency', get_client: 'Reading the client file', get_performance: 'Checking the numbers', read_draft: 'Reading a draft',
   create_task: 'Adding a task', update_task: 'Updating a task', add_lead: 'Adding a lead', run_agent: 'Starting an agent',
 };
-const STARTERS = ['What needs me today?', 'Which client is most at risk, and why?', 'Ask the SEO agent to find quick wins for my newest client', 'Which leads should I follow up first?'];
+const STARTERS = ['What needs me today?', 'Which client is most at risk, and why?', 'Ask the SEO specialist to find quick wins for my newest client', 'Which leads should I follow up first?'];
 type Line = Pick<Message, 'role' | 'content'>;
 
 export function Jarvis() {
+  const name = useTeam().agentName('jarvis');
   const go = useNavigate(), location = useLocation();
   const chats = useTable<Conversation>('conversations', { order: 'created_at', limit: 40 });
   const [chat, setChat] = useState<string | null>(null);
@@ -81,9 +83,9 @@ export function Jarvis() {
         <button className="btn" onClick={() => open(null)}><Plus size={16} aria-hidden />New chat</button>
         {chats.data?.map((c) => <button key={c.id} className={`nav ${c.id === chat ? 'active' : ''}`} aria-current={c.id === chat} onClick={() => open(c.id)}><span>{c.title}</span></button>)}
       </aside>
-      <section className="talk" aria-label="Chat with Jarvis">
+      <section className="talk" aria-label={`Chat with ${name}`}>
         <div className="row between" style={{ paddingBottom: 10 }}>
-          <div className="row"><span className={`orb sm ${doing ? 'busy' : ''}`} aria-hidden /><h1 style={{ fontSize: 19 }}>Jarvis</h1></div>
+          <div className="row"><span className={`orb sm ${doing ? 'busy' : ''}`} aria-hidden /><h1 style={{ fontSize: 19 }}>{name}</h1></div>
           <div className="row" style={{ gap: 2 }}>
             <button className="btn plain" aria-pressed={voice} onClick={() => { if (voice) speechSynthesis.cancel(); setVoice(!voice); }}>{voice ? <Volume2 size={17} aria-hidden /> : <VolumeX size={17} aria-hidden />}{voice ? 'Voice on' : 'Voice off'}</button>
             {chat && <button className="btn plain icon" aria-label="Delete this chat" onClick={() => { if (confirm('Delete this chat?')) void attempt(async () => { await store.remove('conversations', chat); refresh('conversations'); await open(null); }, 'Chat deleted'); }}><Trash2 size={17} /></button>}
@@ -100,7 +102,7 @@ export function Jarvis() {
           <div ref={end} />
         </div></div>
         <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(draft); }}>
-          <textarea rows={1} aria-label="Message to Jarvis" placeholder="Message Jarvis" maxLength={8000} value={draft} onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; }}
+          <textarea rows={1} aria-label={`Message to ${name}`} placeholder={`Message ${name}`} maxLength={8000} value={draft} onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(draft); } }} />
           {Speech && <button type="button" className={`btn icon ${listening ? 'primary' : 'plain'}`} aria-label={listening ? 'Stop listening' : 'Speak'} title="Uses your browser's speech service" onClick={listen}><Mic size={18} /></button>}
           {abort.current ? <button type="button" className="btn icon" aria-label="Stop" onClick={stop}><Square size={16} /></button> : <button className="btn primary icon" aria-label="Send" disabled={!draft.trim()}><ArrowUp size={18} /></button>}

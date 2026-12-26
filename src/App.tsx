@@ -2,7 +2,8 @@ import { Bot, CheckCheck, Handshake, LayoutDashboard, ListTodo, LogOut, Menu, Me
 import { useEffect, useState } from 'react';
 import { NavLink, Route, Routes, useLocation, Link } from 'react-router';
 import { setCurrency } from './lib/format.js';
-import { isDemo, supabase, useTable, refresh } from './lib/store.js';
+import { isDemo, signOut, useTable, refresh } from './lib/store.js';
+import { TeamProvider, useTeam } from './lib/team.js';
 import type { Job, Settings as SettingsRow, WorkItem } from './lib/types.js';
 import { Approvals } from './pages/Approvals.js';
 import { ClientDetail } from './pages/ClientDetail.js';
@@ -14,7 +15,7 @@ import { Leads } from './pages/Leads.js';
 import { Settings } from './pages/Settings.js';
 import { Tasks } from './pages/Tasks.js';
 import { Team } from './pages/Team.js';
-import { Empty, Loading, Notice, Toaster } from './ui/bits.js';
+import { attempt, Empty, Loading, Notice, Toaster } from './ui/bits.js';
 
 const LINKS = [
   ['/', 'Command center', LayoutDashboard], ['/jarvis', 'Jarvis', MessageCircle], ['/approvals', 'Approvals', CheckCheck],
@@ -24,7 +25,10 @@ const LINKS = [
 
 const Brand = () => <div className="brand"><img src="/icon.svg" alt="" /><span>Vraj Digital Marketing Ai Agency</span></div>;
 
-export function App() {
+export const App = () => <TeamProvider><Shell /></TeamProvider>;
+
+function Shell() {
+  const { agentName } = useTeam();
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState(document.documentElement.dataset.theme ?? 'light');
   const { pathname } = useLocation();
@@ -51,20 +55,20 @@ export function App() {
 
   return (
     <>
-      {isDemo && <div className="demo">Preview with sample data. Changes are not saved. Connect Supabase to start using it for real.</div>}
+      {isDemo && <div className="demo">Preview with sample data. Changes are not saved.</div>}
       <div className="topbar"><Brand /><button className="btn plain icon" aria-label="Open menu" onClick={() => setOpen(true)}><Menu size={20} /></button></div>
       <div className="shell">
         {open && <button className="scrim" aria-label="Close menu" onClick={() => setOpen(false)} />}
         <nav className={`side ${open ? 'open' : ''}`} aria-label="Main">
           <Brand />
           {LINKS.map(([to, label, Icon]) => (
-            <NavLink key={to} to={to} end={to === '/'} className="nav"><Icon size={18} aria-hidden />{label}
+            <NavLink key={to} to={to} end={to === '/'} className="nav"><Icon size={18} aria-hidden />{to === '/jarvis' ? agentName('jarvis') : label}
               {to === '/approvals' && Boolean(pending.data?.length) && <span className="count">{pending.data!.length}<span className="sr"> waiting</span></span>}
             </NavLink>
           ))}
           <div className="foot">
             <button className="nav" onClick={flip}>{theme === 'dark' ? <Sun size={18} aria-hidden /> : <Moon size={18} aria-hidden />}{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
-            {supabase && <button className="nav" onClick={() => supabase!.auth.signOut()}><LogOut size={18} aria-hidden />Sign out</button>}
+            {!isDemo && <button className="nav" onClick={() => attempt(signOut)}><LogOut size={18} aria-hidden />Sign out</button>}
           </div>
         </nav>
         <main className="main"><div className="page">

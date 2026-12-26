@@ -32,7 +32,7 @@ export function Integrations() {
       <Head title="Integrations">Agents can read this data. They cannot change anything in these accounts.</Head>
       {result && RESULT[result] && <Notice tone={RESULT[result][0]}>{RESULT[result][1]}</Notice>}
       {setup.error && <Notice tone="bad">{setup.error}</Notice>}
-      {missing.length > 0 && <Notice tone="warn">Setup is not finished. Add these in Vercel, then redeploy: {missing.join(', ')}. The README explains each one.</Notice>}
+      {missing.length > 0 && <Notice tone="warn">Setup is not finished. To connect Google, add these in your hosting settings, then deploy again: {missing.join(', ')}. The README explains how.</Notice>}
       <Panel title="Google" actions={<button className="btn primary" onClick={connect}><Plus size={16} aria-hidden />Connect Google</button>}>
         {!connections.data ? <Loading /> : !connections.data.length ? <Empty title="No Google account is connected.">One sign-in covers Google Ads, Search Console and GA4.</Empty> : (
           <div className="list">{connections.data.map((c) => <div key={c.id}><div className="grow"><b>{c.label}</b><span className="muted small">Google Ads, Search Console, GA4</span></div>{c.status === 'connected' ? <Tag tone="good">Connected</Tag> : <button className="btn" onClick={connect}>Reconnect</button>}

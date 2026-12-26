@@ -1,10 +1,15 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { env, HttpError } from './env.js';
 
 function key() {
-  const k = Buffer.from(env('ENCRYPTION_KEY'), 'base64');
-  if (k.length !== 32) throw new HttpError(503, 'ENCRYPTION_KEY must be 32 random bytes in base64. See the README.');
-  return k;
+  return derive('storage');
+}
+
+/** A separate key for each purpose, all from ENCRYPTION_KEY. */
+export function derive(purpose: string): Buffer {
+  const secret = env('ENCRYPTION_KEY');
+  if (secret.length < 32) throw new HttpError(503, 'ENCRYPTION_KEY must be at least 32 random characters. See the README.');
+  return createHmac('sha256', secret).update(purpose).digest();
 }
 
 /** AES-256-GCM. `context` ties the ciphertext to one row, so it cannot be moved to another. */
@@ -28,3 +33,6 @@ export const randomToken = () => randomBytes(32).toString('base64url');
 export function safeEqual(a: string, b: string) {
   return timingSafeEqual(Buffer.from(sha256(a)), Buffer.from(sha256(b)));
 }
+
+/** Proves that a call came from the app itself. */
+export const internalAuth = () => `Bearer ${derive('internal').toString('base64url')}`;

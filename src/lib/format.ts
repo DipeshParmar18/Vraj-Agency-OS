@@ -5,7 +5,6 @@ export const setCurrency = (c: string) => { currency = c; };
 const locale = () => (currency === 'INR' ? 'en-IN' : 'en-US');
 
 export const money = (n: number) => new Intl.NumberFormat(locale(), { style: 'currency', currency, maximumFractionDigits: 0 }).format(n);
-export const usd = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
 export function metric(n: number | null, f: MetricFormat) {
   if (n == null) return 'No data';
   if (f === 'money') return money(n);

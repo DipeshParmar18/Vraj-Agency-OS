@@ -1,0 +1,70 @@
+import Anthropic from '@anthropic-ai/sdk';
+import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Runner } from './ai.js';
+import { env, hasEnv, HttpError } from './env.js';
+import { must } from './http.js';
+
+// Claude is billed by use. It answers only Jarvis chats, only when the owner has
+// allowed some requests a day in Settings, and only when a key has been added.
+const MODEL = 'claude-opus-5-6';
+
+async function requestsLeft(db: SupabaseClient): Promise<number> {
+  const allowed = Number(must(await db.from('settings').select('jarvis_claude_requests').single()).jarvis_claude_requests);
+  if (!allowed) return 0;
+  const used = await db.rpc('ai_requests_today', { claude: true });
+  if (used.error) throw new Error(used.error.message);
+  return allowed - Number(used.data);
+}
+
+/** Returns Claude for this chat, or null when Jarvis should use the free AI. */
+export async function claudeForJarvis(db: SupabaseClient): Promise<Runner | null> {
+  return hasEnv('ANTHROPIC_API_KEY') && (await requestsLeft(db)) > 0 ? runClaude : null;
+}
+
+const runClaude: Runner = async (o) => {
+  const client = new Anthropic({ apiKey: env('ANTHROPIC_API_KEY') });
+  const limit = AbortSignal.timeout(o.timeoutMs);
+  const runner = client.beta.messages.toolRunner({
+    model: MODEL,
+    max_tokens: 16_000,
+    max_iterations: Math.min(o.maxTurns, await requestsLeft(o.db)),
+    stream: true,
+    thread: false, // fallbacks need the full conversation on every request
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    cache_control: { type: 'ephemeral' },
+    output_config: { effort: 'low' },
+    system: o.system,
+    tools: o.tools.map((t) => betaZodTool(t as Parameters<typeof betaZodTool>[0])),
+    messages: o.messages,
+  }, { signal: o.signal ? AbortSignal.any([limit, o.signal]) : limit });
+
+  let text = '';
+  let stop: string | null = null;
+  try {
+    for await (const stream of runner) {
+      text = '';
+      stream.on('text', (d) => { text += d; o.onText?.(d); });
+      const m = await stream.finalMessage();
+      stop = m.stop_reason;
+      must(await o.db.from('ai_usage').insert({
+        agent_id: o.agentId, client_id: o.clientId ?? null, model: m.model, output_tokens: m.usage.output_tokens,
+        input_tokens: m.usage.input_tokens + (m.usage.cache_read_input_tokens ?? 0) + (m.usage.cache_creation_input_tokens ?? 0),
+      }).select('id'));
+      for (const b of m.content) if (b.type === 'tool_use') o.onTool?.(b.name);
+      if (stop === 'tool_use' && text) o.onText?.('\n\n');
+    }
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    if (limit.aborted) throw new HttpError(504, 'This took too long and was stopped. Try a smaller request.');
+    if (e instanceof Anthropic.AuthenticationError) throw new HttpError(503, 'Claude did not accept the key. Check ANTHROPIC_API_KEY in your hosting settings, or set Claude to 0 in Settings.');
+    if (e instanceof Anthropic.RateLimitError) throw new HttpError(429, 'Claude is busy right now. Try again in a minute.');
+    if (e instanceof Anthropic.APIError && e.status) { console.error(e); throw new HttpError(502, `Claude returned an error (status ${e.status}). Check your Claude account and credit, or set Claude to 0 in Settings.`); }
+    throw e;
+  }
+  if (stop === 'refusal') throw new HttpError(422, 'Claude declined this request. Try asking in a different way.');
+  if (stop === 'tool_use') throw new HttpError(429, 'Jarvis reached the Claude limit for today. Ask again to continue on the free AI.');
+  if (stop !== 'end_turn') throw new HttpError(500, 'Jarvis stopped before finishing. Try a smaller request.');
+  return text;
+};

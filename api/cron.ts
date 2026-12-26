@@ -1,43 +1,10 @@
-import { AGENTS } from '../shared/agents.js';
 import { safeEqual } from '../server/crypto.js';
+import { runDaily } from '../server/daily.js';
 import { env, HttpError } from '../server/env.js';
-import { adminDb, handle, json, must } from '../server/http.js';
-import { syncSource, type SourceRow } from '../server/sync.js';
-import { enqueue, kickWorker } from '../server/worker.js';
+import { adminDb, handle, json } from '../server/http.js';
 
-/** Vercel calls this once a day: refresh all data, then give the AI team its scheduled work. */
+/** The daily run when the app is hosted on Vercel. Netlify uses netlify/functions/daily.mts. */
 export const GET = handle(async (request) => {
   if (!safeEqual(request.headers.get('authorization') ?? '', `Bearer ${env('CRON_SECRET')}`)) throw new HttpError(401, 'Not allowed.');
-  const db = adminDb();
-  await db.from('oauth_states').delete().lt('expires_at', new Date().toISOString());
-
-  const [settings, agents, clients] = await Promise.all([
-    db.from('settings').select('*').single(), db.from('agent_settings').select('*'),
-    db.from('clients').select('id, services').in('status', ['onboarding', 'active']),
-  ]);
-  const active = new Set(must(clients).map((c) => c.id));
-  const sources = (must(await db.from('client_sources').select('*')) as SourceRow[]).filter((s) => active.has(s.client_id));
-  const deadline = Date.now() + 200_000;
-  const queue = [...sources];
-  await Promise.all(Array.from({ length: 5 }, async () => {
-    for (let s = queue.shift(); s && Date.now() < deadline; s = queue.shift()) await syncSource(db, s);
-  }));
-
-  const cfg = must(settings);
-  let queued = 0;
-  if (cfg.schedules_enabled) {
-    const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: cfg.timezone }).format(new Date()));
-    // Jarvis goes last so the briefing can mention what the others are doing.
-    for (const agent of [...AGENTS.slice(1), AGENTS[0]]) {
-      const own = must(agents).find((a) => a.agent_id === agent.id);
-      if (!own?.enabled || own.schedule === 'off' || (own.schedule === 'weekly' && agent.weekday !== weekday)) continue;
-      const targets = agent.perClient ? must(clients).filter((c) => c.services.includes(agent.id)).map((c) => c.id as string) : [null];
-      for (const client_id of targets) {
-        try { await enqueue(db, { agent_id: agent.id, client_id, trigger: 'schedule' }); queued++; }
-        catch (e) { console.error('schedule', agent.id, e instanceof Error ? e.message : e); }
-      }
-    }
-    if (queued) kickWorker();
-  }
-  return json({ synced: sources.length - queue.length, queued });
+  return json(await runDaily(adminDb()));
 });

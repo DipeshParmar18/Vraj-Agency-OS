@@ -10,7 +10,7 @@ const Body = z.union([
 
 /** The owner starts an agent, or sends a draft back with changes. */
 export const POST = handle(async (request) => {
-  await requireOwner(request);
+  requireOwner(request);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw new HttpError(400, 'Some details are missing or too long.');
   const db = adminDb();
@@ -24,6 +24,6 @@ export const POST = handle(async (request) => {
     });
     must(await db.from('work_items').update({ status: 'rejected', feedback, decided_at: new Date().toISOString() }).eq('id', revise).select('id'));
   } else id = await enqueue(db, { ...parsed.data, trigger: 'owner' });
-  kickWorker();
+  await kickWorker();
   return json({ job_id: id });
 });

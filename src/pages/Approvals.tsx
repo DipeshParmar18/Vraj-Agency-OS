@@ -1,10 +1,10 @@
 import { Check, Copy, Download } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { agentById } from '../../shared/agents.js';
 import { when } from '../lib/format.js';
 import { useClientNames } from '../lib/hooks.js';
 import { api, refresh, store, useTable } from '../lib/store.js';
+import { useTeam } from '../lib/team.js';
 import type { WorkItem } from '../lib/types.js';
 import { AgentIcon, attempt, Empty, Head, Loading, Markdown, Notice, Tag, toast } from '../ui/bits.js';
 
@@ -39,6 +39,7 @@ export function Approvals() {
 }
 
 function Reader({ item, client }: { item: WorkItem; client: string }) {
+  const { agentName } = useTeam();
   const [asking, setAsking] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
@@ -58,7 +59,7 @@ function Reader({ item, client }: { item: WorkItem; client: string }) {
     <article className="panel reader">
       <div className="body stack">
         <div className="row"><Tag>{item.category}</Tag><Tag tone={item.impact >= 4 ? 'good' : ''}>{level(item.impact)} impact</Tag><Tag>{level(item.effort)} effort</Tag></div>
-        <div><h2 style={{ fontSize: 21, letterSpacing: '-0.015em' }}>{item.title}</h2><p className="muted small" style={{ marginTop: 5 }}>{agentById(item.agent_id)?.name} agent for {client}, {when(item.created_at)}</p></div>
+        <div><h2 style={{ fontSize: 21, letterSpacing: '-0.015em' }}>{item.title}</h2><p className="muted small" style={{ marginTop: 5 }}>{agentName(item.agent_id)} for {client}, {when(item.created_at)}</p></div>
         {item.summary && <p>{item.summary}</p>}
         {item.feedback && <Notice>Your feedback: {item.feedback}</Notice>}
         <hr style={{ width: '100%', border: 0, borderTop: '1px solid var(--line)' }} />
