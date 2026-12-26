@@ -1,0 +1,125 @@
+import { agentById, AGENTS } from '../../shared/agents.js';
+import { compare, daysAgo, type MetricRow } from '../../shared/metrics.js';
+import type { JarvisEvent, Store } from './store.js';
+import type { Client, Goal, Job, Lead, Task, WorkItem } from './types.js';
+
+// Sample data for the preview. Every name and number here is invented.
+const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+const id = () => crypto.randomUUID();
+const C = { solar: id(), dental: id(), home: id() };
+
+const clients: Client[] = [
+  { id: C.solar, name: 'Sample Solar Co', industry: 'Solar installation', website: 'https://example.com', status: 'active', contract: 'Retainer', monthly_value: 45000, services: ['google_ads', 'seo', 'content', 'analytics'], brief: 'Goal: more home installation enquiries at under ₹900 each.\nTone: clear and practical, no hype.\nLimits: do not promise exact subsidy amounts.', notes: '', created_at: ago(2000) },
+  { id: C.dental, name: 'Sample Dental Clinic', industry: 'Healthcare', website: 'https://example.org', status: 'active', contract: 'Retainer', monthly_value: 30000, services: ['google_ads', 'seo', 'web'], brief: 'Goal: more appointment bookings for implants and aligners.\nTone: calm and reassuring.', notes: '', created_at: ago(1500) },
+  { id: C.home, name: 'Sample Furniture Store', industry: 'Home and living', website: 'https://example.net', status: 'onboarding', contract: 'Project', monthly_value: 25000, services: ['meta_ads', 'web', 'content'], brief: '', notes: '', created_at: ago(200) },
+];
+const goals: Goal[] = [
+  { id: id(), client_id: C.solar, source: 'google_ads', metric: 'conversions', target: 120 },
+  { id: id(), client_id: C.solar, source: 'gsc', metric: 'clicks', target: 2400 },
+  { id: id(), client_id: C.dental, source: 'google_ads', metric: 'conversions', target: 95 },
+];
+const tasks: Task[] = [
+  { client_id: C.solar, title: 'Add negative keywords from the approved list', agent_id: 'google_ads', status: 'open', priority: 'high', due_date: daysAgo(0) },
+  { client_id: C.dental, title: 'Update the implants page title and meta description', agent_id: 'seo', status: 'in_progress', priority: 'medium', due_date: daysAgo(2) },
+  { client_id: C.home, title: 'Write the client brief', agent_id: null, status: 'open', priority: 'high', due_date: daysAgo(-2) },
+  { client_id: null, title: 'Follow up on the interior design proposal', agent_id: 'sales', status: 'open', priority: 'medium', due_date: daysAgo(-1) },
+  { client_id: C.solar, title: 'Connect Microsoft Clarity', agent_id: 'analytics', status: 'done', priority: 'low', due_date: null },
+].map((t, i) => ({ id: id(), details: '', created_by: i % 2 ? 'jarvis' : 'owner', created_at: ago(30 + i * 9), ...t }) as Task);
+const leads: Lead[] = [
+  { name: 'Sample Lead One', company: 'Interior design studio', interest: 'Website and Meta Ads', stage: 'proposal', value: 60000, score: 82, score_reason: 'Clear budget and a launch date next month.' },
+  { name: 'Sample Lead Two', company: 'Coaching institute', interest: 'Google Ads', stage: 'contacted', value: 35000, score: 64, score_reason: 'Good fit, but the timeline is open.' },
+  { name: 'Sample Lead Three', company: 'Packaging supplier', interest: 'SEO', stage: 'new', value: 40000, score: null, score_reason: '' },
+  { name: 'Sample Lead Four', company: 'Yoga studio', interest: 'Social media', stage: 'won', value: 18000, score: 71, score_reason: 'Small scope, quick decision.' },
+].map((l, i) => ({ id: id(), email: '', phone: '', website: '', notes: '', created_at: ago(20 + i * 40), ...l }) as Lead);
+
+const work: WorkItem[] = [
+  { agent_id: 'google_ads', client_id: C.solar, category: 'Negative keywords', title: 'Block 6 job and DIY searches in the Residential campaign', impact: 5, effort: 1, status: 'pending', created_at: ago(3),
+    summary: 'These searches took ₹8,420 in 30 days with no conversions. Blocking them moves that spend to buyers.',
+    content: '## Add as negative keywords\n\n| Search term | Match type | Spend, 30 days | Conversions |\n|---|---|---|---|\n| solar panel technician jobs | Phrase | ₹2,310 | 0 |\n| solar course | Phrase | ₹1,890 | 0 |\n| how to make solar panel | Phrase | ₹1,640 | 0 |\n| solar panel images | Exact | ₹980 | 0 |\n| solar project pdf | Phrase | ₹900 | 0 |\n| solar salary | Phrase | ₹700 | 0 |\n\n**Where:** campaign level, Residential Search.\n\n**Check after 14 days:** cost per conversion should fall. If impressions drop by more than 15%, review the phrase matches.' },
+  { agent_id: 'seo', client_id: C.dental, category: 'Title and meta', title: 'Rewrite the title and description on the implants page', impact: 4, effort: 1, status: 'pending', created_at: ago(6),
+    summary: 'The page sits at position 5.2 with a 1.1% click-through rate. The current title is cut off in search results.',
+    content: '**Title**\n\nDental Implants: Cost, Steps and Recovery Time\n\n**Meta description**\n\nSee what dental implants cost, how each visit works and how long healing takes. Book a consultation to get a clear plan before you decide.\n\n**Why this version**\n\n- Leads with the words people search for\n- Answers the three questions that appear most in the queries for this page' },
+  { agent_id: 'content', client_id: C.solar, category: 'Social posts', title: 'Five posts for next week: monsoon readiness', impact: 3, effort: 2, status: 'pending', created_at: ago(20),
+    summary: 'Built around questions that already bring search traffic. No subsidy amounts are quoted, as the brief asks.',
+    content: '### Monday, Instagram\n\nDo panels still work on cloudy days? Yes, at a lower output. Here is what to expect from June to September.\n\n*Visual: a rooftop under grey cloud, with one line of text.*\n\n### Wednesday, Facebook\n\nThree checks to make before the rain: mounting bolts, cable entry points and the inverter vent.' },
+  { agent_id: 'sales', client_id: null, category: 'Follow-up email', title: 'Follow-up for the interior design studio', impact: 4, effort: 1, status: 'approved', created_at: ago(28),
+    summary: 'The proposal went out four days ago. This note answers the timeline question they raised.', content: 'Hi,\n\nYou asked whether the site can be live before your launch. Yes, if we agree the page list this week.\n\nShall we fix a 20 minute call to settle it?' },
+].map((w) => ({ id: id(), lead_id: null, feedback: '', decided_at: null, ...w }) as WorkItem);
+
+const jobs: Job[] = [
+  { agent_id: 'jarvis', client_id: null, trigger: 'schedule', status: 'done', created_at: ago(2), finished_at: ago(2),
+    result: '**Needs you today:** the negative keyword list for Sample Solar Co. It stops about ₹8,400 a month of wasted spend and takes a minute to approve.\n\n- **Sample Solar Co:** Google Ads conversions are up on the month before, and search clicks keep growing.\n- **Sample Dental Clinic:** conversions are behind goal. The implants page title is the quickest fix, and the draft is ready.\n- **Sample Furniture Store:** there is no brief yet, so the team is holding back.\n\nNext, I suggest the Analytics agent checks the booking form on the dental site.' },
+  { agent_id: 'google_ads', client_id: C.solar, trigger: 'schedule', status: 'done', created_at: ago(3), finished_at: ago(3), result: 'Checked 30 days of campaigns and search terms. Drafted one list of negative keywords.' },
+  { agent_id: 'seo', client_id: C.dental, trigger: 'jarvis', status: 'done', created_at: ago(6), finished_at: ago(6), result: 'Reviewed Search Console and the implants page. Drafted a new title and description.' },
+].map((j) => ({ id: id(), instruction: '', error: '', ...j }) as Job);
+
+const metrics: MetricRow[] = [];
+const wave = (day: number, base: number, growth: number, seed: number) => {
+  const weekday = new Date(Date.now() - day * 86_400_000).getUTCDay();
+  return Math.max(0, base * (1 + growth * (60 - day) / 60) * (weekday === 0 ? 0.65 : 1) * (1 + 0.16 * Math.sin(day * 1.7 + seed)));
+};
+for (let d = 62; d >= 1; d--) {
+  const put = (client_id: string, source: string, metric: string, value: number) => metrics.push({ client_id, source, metric, date: daysAgo(d), value: Math.round(value * 100) / 100 });
+  put(C.solar, 'google_ads', 'conversions', Math.round(wave(d, 3.6, 0.35, 1))); put(C.solar, 'google_ads', 'cost', wave(d, 3100, 0.08, 1)); put(C.solar, 'google_ads', 'clicks', Math.round(wave(d, 96, 0.12, 2))); put(C.solar, 'google_ads', 'conversion_value', wave(d, 21000, 0.3, 1));
+  put(C.solar, 'gsc', 'clicks', Math.round(wave(d, 74, 0.3, 3))); put(C.solar, 'gsc', 'impressions', Math.round(wave(d, 2900, 0.25, 3))); put(C.solar, 'gsc', 'position', 14 - (60 - d) / 25);
+  put(C.solar, 'ga4', 'sessions', Math.round(wave(d, 210, 0.2, 4))); put(C.solar, 'ga4', 'key_events', Math.round(wave(d, 7, 0.3, 4))); put(C.solar, 'ga4', 'users', Math.round(wave(d, 180, 0.2, 4))); put(C.solar, 'ga4', 'engagement_rate', 0.56 + 0.03 * Math.sin(d));
+  put(C.dental, 'google_ads', 'conversions', Math.round(wave(d, 2.7, -0.2, 5))); put(C.dental, 'google_ads', 'cost', wave(d, 2200, 0.1, 5)); put(C.dental, 'google_ads', 'clicks', Math.round(wave(d, 61, -0.05, 5))); put(C.dental, 'google_ads', 'conversion_value', wave(d, 9800, -0.1, 5));
+  put(C.dental, 'gsc', 'clicks', Math.round(wave(d, 39, 0.05, 6))); put(C.dental, 'gsc', 'impressions', Math.round(wave(d, 1700, 0.1, 6))); put(C.dental, 'gsc', 'position', 11 + Math.sin(d / 6));
+}
+
+const google = id();
+const tables: Record<string, Record<string, any>[]> = {
+  clients, goals, tasks, leads, work_items: work, agent_jobs: jobs, metric_daily: metrics as never,
+  settings: [{ id: true, currency: 'INR', timezone: 'Asia/Kolkata', monthly_ai_budget_usd: 50, schedules_enabled: true, house_rules: '' }],
+  agent_settings: AGENTS.map((a) => ({ agent_id: a.id, enabled: true, instructions: '', schedule: a.id === 'jarvis' || a.id === 'sales' ? 'daily' : a.id === 'meta_ads' || a.id === 'web' ? 'off' : 'weekly' })),
+  conversations: [], messages: [], audit_log: [],
+  connections: [{ id: google, provider: 'google', label: 'sample@example.com', status: 'connected', created_at: ago(900) }],
+  client_sources: ([['google_ads', C.solar], ['gsc', C.solar], ['ga4', C.solar], ['google_ads', C.dental], ['gsc', C.dental]] as const)
+    .map(([source, client_id]) => ({ id: id(), client_id, connection_id: google, source, external_name: 'Sample account', last_synced_at: ago(2), last_error: '' })),
+};
+
+const matches = (row: Record<string, unknown>, eq: Record<string, unknown> = {}) => Object.entries(eq).every(([k, v]) => row[k] === v);
+export const demoStore: Store = {
+  async list(table, q = {}) {
+    let rows = tables[table].filter((r) => matches(r, q.eq) && (!q.gte || String(r[q.gte[0]]) >= q.gte[1]));
+    if (q.order) { const k = q.order, s = q.ascending ? 1 : -1; rows = [...rows].sort((a, b) => (a[k] < b[k] ? -s : a[k] > b[k] ? s : 0)); }
+    return structuredClone(q.limit ? rows.slice(0, q.limit) : rows);
+  },
+  async insert(table, row) {
+    const defaults = table === 'leads' ? { score: null, score_reason: '', stage: 'new' } : table === 'tasks' ? { status: 'open', created_by: 'owner' } : {};
+    const full = { id: id(), created_at: new Date().toISOString(), ...defaults, ...row };
+    tables[table].push(full);
+    return structuredClone(full);
+  },
+  async update(table, match, patch) { for (const r of tables[table]) if (matches(r, match)) Object.assign(r, patch); },
+  async remove(table, rowId) {
+    tables[table] = tables[table].filter((r) => r.id !== rowId);
+    if (table === 'clients') for (const t of Object.keys(tables)) tables[t] = tables[t].filter((r) => r.client_id !== rowId);
+  },
+  async rpc(name) {
+    if (name === 'ai_spend_this_month') return 11.4;
+    return tables.goals.map((g) => ({ ...g, current: compare(metrics.filter((m) => m.client_id === g.client_id), g.source, 30)?.metrics.find((m) => m.key === g.metric)?.current ?? null }));
+  },
+};
+
+const PREVIEW = 'This is the preview with sample data, so nothing was sent. It works after you finish the setup steps.';
+export async function demoApi(path: string, body: any): Promise<unknown> {
+  if (path === 'sources' && body.action === 'status') return { ANTHROPIC_API_KEY: false, APP_URL: false, ENCRYPTION_KEY: false, CRON_SECRET: false, GOOGLE_CLIENT_ID: false, GOOGLE_CLIENT_SECRET: false };
+  throw new Error(PREVIEW);
+}
+
+export async function demoJarvis(conversationId: string | null, message: string, onEvent: (e: JarvisEvent) => void) {
+  let cid = conversationId;
+  if (!cid) { cid = id(); tables.conversations.push({ id: cid, title: message.slice(0, 60), created_at: new Date().toISOString() }); }
+  onEvent({ type: 'start', conversation_id: cid });
+  const say = (role: string, content: string) => tables.messages.push({ id: id(), conversation_id: cid, role, content, created_at: new Date().toISOString() });
+  say('user', message);
+  const pending = tables.work_items.filter((w) => w.status === 'pending');
+  const lines = pending.map((w) => `- **${w.title}**, from ${agentById(w.agent_id)?.name}`).join('\n');
+  const reply = `I am in preview mode, so this is a fixed reply built from the sample data. I am not connected to AI yet.\n\n${pending.length ? `Drafts waiting for your decision:\n\n${lines}` : 'No drafts are waiting for you.'}\n\nOnce setup is done, I can answer questions about your real clients and start the right agent when you ask.`;
+  onEvent({ type: 'tool', name: 'get_agency_overview' });
+  await new Promise((r) => setTimeout(r, 500));
+  for (const w of reply.split(/(?<= )/)) { onEvent({ type: 'text', text: w }); await new Promise((r) => setTimeout(r, 12)); }
+  say('assistant', reply);
+  onEvent({ type: 'done' });
+}

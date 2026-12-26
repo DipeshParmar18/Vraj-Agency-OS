@@ -1,0 +1,35 @@
+import { useState } from 'react';
+import { day, today } from '../lib/format.js';
+import { useClientNames } from '../lib/hooks.js';
+import { refresh, store } from '../lib/store.js';
+import type { Task } from '../lib/types.js';
+import { attempt, Tag } from './bits.js';
+import { TaskForm } from './forms.js';
+
+const RANK = { high: 0, medium: 1, low: 2 };
+export const byUrgency = (a: Task, b: Task) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || RANK[a.priority] - RANK[b.priority];
+
+export function TaskList({ tasks, showClient }: { tasks: Task[]; showClient?: boolean }) {
+  const { nameOf } = useClientNames();
+  const [editing, setEditing] = useState<Task | null>(null);
+  return (
+    <div className="list">
+      {tasks.map((t) => {
+        const late = t.status !== 'done' && t.due_date && t.due_date < today();
+        return (
+          <div key={t.id}>
+            <input type="checkbox" checked={t.status === 'done'} aria-label={`Done: ${t.title}`}
+              onChange={(e) => attempt(async () => { await store.update('tasks', { id: t.id }, { status: e.target.checked ? 'done' : 'open' }); refresh('tasks'); })} />
+            <div className="grow"><b style={t.status === 'done' ? { textDecoration: 'line-through', opacity: 0.65 } : undefined}>{t.title}</b>
+              <span className="muted small">{[showClient && nameOf(t.client_id), t.due_date && `Due ${day(t.due_date)}`, t.created_by === 'jarvis' && 'Added by Jarvis'].filter(Boolean).join(', ')}</span></div>
+            {late && <Tag tone="bad">Overdue</Tag>}
+            {t.status === 'in_progress' && <Tag tone="info">In progress</Tag>}
+            {t.priority === 'high' && t.status !== 'done' && <Tag tone="warn">High</Tag>}
+            <button className="btn plain" onClick={() => setEditing(t)}>Edit</button>
+          </div>
+        );
+      })}
+      {editing && <TaskForm task={editing} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}

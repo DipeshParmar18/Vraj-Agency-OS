@@ -1,0 +1,74 @@
+import { z } from 'zod';
+import { encrypt } from '../server/crypto.js';
+import { hasEnv, HttpError } from '../server/env.js';
+import { accessToken, listAccounts, readSecret } from '../server/google.js';
+import { adminDb, handle, json, must, requireOwner } from '../server/http.js';
+import { syncSource, type SourceRow } from '../server/sync.js';
+
+const id = z.string().uuid();
+const google = z.enum(['google_ads', 'gsc', 'ga4']);
+const Body = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('status') }),
+  z.object({ action: z.literal('accounts'), connection_id: id, source: google }),
+  z.object({ action: z.literal('link'), client_id: id, connection_id: id, source: google, external_id: z.string().min(1).max(300), external_name: z.string().max(300), login_customer_id: z.string().regex(/^\d*$/).default('') }),
+  z.object({ action: z.literal('link_clarity'), client_id: id, name: z.string().max(200), token: z.string().trim().min(20).max(5000) }),
+  z.object({ action: z.literal('unlink'), source_id: id }),
+  z.object({ action: z.literal('sync'), source_id: id }),
+  z.object({ action: z.literal('disconnect'), connection_id: id }),
+]);
+
+/** Everything about integrations. Tokens go in and never come back out. */
+export const POST = handle(async (request) => {
+  await requireOwner(request);
+  const parsed = Body.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) throw new HttpError(400, 'Some details are missing or not valid.');
+  const b = parsed.data, db = adminDb();
+  const sync = async (sourceId: string) => syncSource(db, must(await db.from('client_sources').select('*').eq('id', sourceId).single()) as SourceRow);
+
+  switch (b.action) {
+    case 'status': // says only whether each value is set
+      return json(Object.fromEntries(['ANTHROPIC_API_KEY', 'APP_URL', 'ENCRYPTION_KEY', 'CRON_SECRET', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'].map((k) => [k, hasEnv(k)])));
+    case 'accounts':
+      return json({ accounts: await listAccounts(b.source, await accessToken(db, b.connection_id)) });
+    case 'link': {
+      if (b.source !== 'gsc' && !/^\d+$/.test(b.external_id)) throw new HttpError(400, 'That account ID is not valid.');
+      const { action: _, ...row } = b;
+      await clearOld(b.client_id, b.source);
+      const s = must(await db.from('client_sources').insert(row).select('id').single());
+      return json(await sync(s.id));
+    }
+    case 'link_clarity': {
+      await clearOld(b.client_id, 'clarity');
+      const c = must(await db.from('connections').insert({ provider: 'clarity', label: b.name }).select('id').single());
+      must(await db.from('connection_secrets').insert({ connection_id: c.id, ciphertext: encrypt(b.token, c.id) }).select('connection_id'));
+      const s = must(await db.from('client_sources').insert({ client_id: b.client_id, connection_id: c.id, source: 'clarity', external_name: b.name }).select('id').single());
+      return json(await sync(s.id));
+    }
+    case 'sync':
+      return json(await sync(b.source_id));
+    case 'unlink': {
+      const s = must(await db.from('client_sources').select('client_id, source').eq('id', b.source_id).single());
+      await clearOld(s.client_id, s.source);
+      return json({ ok: true });
+    }
+    case 'disconnect': {
+      const c = must(await db.from('connections').select('provider').eq('id', b.connection_id).single());
+      if (c.provider === 'google') {
+        // Ask Google to cancel the token too. The local copy is deleted either way.
+        await readSecret(db, b.connection_id)
+          .then((token) => fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token }), signal: AbortSignal.timeout(10_000) }))
+          .catch(() => console.error('Google revoke failed'));
+      }
+      must(await db.from('connections').delete().eq('id', b.connection_id).select('id'));
+      return json({ ok: true });
+    }
+  }
+
+  /** Removes the old link and its figures, so two accounts are never mixed. */
+  async function clearOld(clientId: string, source: string) {
+    const old = must(await db.from('client_sources').delete().eq('client_id', clientId).eq('source', source).select('connection_id'));
+    if (source === 'clarity') for (const o of old) must(await db.from('connections').delete().eq('id', o.connection_id).select('id'));
+    must(await db.from('metric_daily').delete().eq('client_id', clientId).eq('source', source));
+    must(await db.from('source_snapshots').delete().eq('client_id', clientId).eq('source', source).select('source'));
+  }
+});
