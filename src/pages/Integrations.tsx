@@ -25,14 +25,15 @@ export function Integrations() {
   const setup = useQuery(['setup'], () => api<Record<string, boolean>>('sources', { action: 'status' }));
   const { clients } = useClientNames();
   const [adding, setAdding] = useState<string | null>(null);
-  const missing = Object.entries(setup.data ?? {}).filter(([, ok]) => !ok).map(([k]) => k);
+  const missing = Object.entries(setup.data ?? {}).filter(([k, ok]) => !ok && k !== 'CRON_SECRET').map(([k]) => k);
   const connect = () => attempt(async () => { location.href = (await api<{ url: string }>('google-start')).url; });
   return (
     <>
       <Head title="Integrations">Agents can read this data. They cannot change anything in these accounts.</Head>
       {result && RESULT[result] && <Notice tone={RESULT[result][0]}>{RESULT[result][1]}</Notice>}
       {setup.error && <Notice tone="bad">{setup.error}</Notice>}
-      {missing.length > 0 && <Notice tone="warn">Setup is not finished. To connect Google, add these in your hosting settings, then deploy again: {missing.join(', ')}. The README explains how.</Notice>}
+      {missing.length > 0 && <Notice tone="warn">Setup is not finished. To connect Google or Clarity, add these in your hosting settings, then deploy again: {missing.join(', ')}. The README explains how.</Notice>}
+      {setup.data?.CRON_SECRET === false && <Notice tone="warn">Data does not refresh by itself yet. Add CRON_SECRET, any long random text, in your hosting settings, then deploy again.</Notice>}
       <Panel title="Google" actions={<button className="btn primary" onClick={connect}><Plus size={16} aria-hidden />Connect Google</button>}>
         {!connections.data ? <Loading /> : !connections.data.length ? <Empty title="No Google account is connected.">One sign-in covers Google Ads, Search Console and GA4.</Empty> : (
           <div className="list">{connections.data.map((c) => <div key={c.id}><div className="grow"><b>{c.label}</b><span className="muted small">Google Ads, Search Console, GA4</span></div>{c.status === 'connected' ? <Tag tone="good">Connected</Tag> : <button className="btn" onClick={connect}>Reconnect</button>}

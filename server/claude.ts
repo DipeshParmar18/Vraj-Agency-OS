@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { runAgent, type Runner } from './ai.js';
+import { aiReady, runAgent, type Runner } from './ai.js';
 import { env, hasEnv, HttpError } from './env.js';
 import { must } from './http.js';
 
@@ -17,11 +17,15 @@ async function requestsLeft(db: SupabaseClient): Promise<number> {
   return allowed - Number(used.data);
 }
 
-/** The AI an agent uses now. Without a key, or after the daily number, that is always the free one. */
+/** The AI an agent uses now: Claude when the owner allows it, otherwise the free one. Either can be missing. */
 export async function aiFor(db: SupabaseClient, agentId: string): Promise<Runner> {
-  if (!hasEnv('ANTHROPIC_API_KEY')) return runAgent;
-  const { ai } = must(await db.from('agent_settings').select('ai').eq('agent_id', agentId).single());
-  return ai === 'claude' && (await requestsLeft(db)) > 0 ? runClaude : runAgent;
+  if (!aiReady()) throw new HttpError(503, 'The AI team is switched off, because no AI is connected yet.');
+  if (hasEnv('ANTHROPIC_API_KEY')) {
+    const { ai } = must(await db.from('agent_settings').select('ai').eq('agent_id', agentId).single());
+    if (ai === 'claude' && (await requestsLeft(db)) > 0) return runClaude;
+  }
+  if (!hasEnv('GEMINI_API_KEY')) throw new HttpError(503, 'This agent has no AI to use. Choose Claude for it in AI team, and check the daily Claude number in Settings.');
+  return runAgent;
 }
 
 const runClaude: Runner = async (o) => {
@@ -57,7 +61,7 @@ const runClaude: Runner = async (o) => {
       for (const b of m.content) if (b.type === 'tool_use') o.onTool?.(b.name);
       if (stop === 'tool_use') {
         if (text) o.onText?.('\n\n');
-        if ((await requestsLeft(o.db)) <= 0) throw new HttpError(429, 'The team reached its Claude limit for today. Try again to continue on the free AI.');
+        if ((await requestsLeft(o.db)) <= 0) throw new HttpError(429, 'The team reached its Claude limit for today.');
       }
     }
   } catch (e) {

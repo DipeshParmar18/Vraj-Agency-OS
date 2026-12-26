@@ -1,34 +1,37 @@
-import { createHash, createHmac } from 'node:crypto';
-import { derive, safeEqual } from './crypto.js';
-import { env, HttpError } from './env.js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { createHmac } from 'node:crypto';
+import { derive, randomToken, sha256 } from './crypto.js';
 
 const DAYS = 30;
-const MIN_LENGTH = 12;
-
-function password() {
-  const p = env('APP_PASSWORD');
-  if (p.length < MIN_LENGTH) throw new HttpError(503, `APP_PASSWORD is too short. Use at least ${MIN_LENGTH} characters.`);
-  return p;
-}
-// The password is part of the key, so changing it signs out every device.
-const sign = (expires: string) => createHmac('sha256', derive('session')).update(`${expires}.${createHash('sha256').update(password()).digest('hex')}`).digest('base64url');
 
 /** SameSite=Strict means no other website can make the browser send this cookie. */
 function cookie(request: Request, value: string, maxAge: number) {
   const local = ['localhost', '127.0.0.1'].includes(new URL(request.url).hostname);
   return `session=${value}; Path=/; HttpOnly;${local ? '' : ' Secure;'} SameSite=Strict; Max-Age=${maxAge}`;
 }
+const tokenOf = (request: Request) => request.headers.get('cookie')?.match(/(?:^|;\s*)session=([\w-]{43})(?:;|$)/)?.[1];
 
-export const passwordMatches = (given: string) => safeEqual(given, password());
-export function startSession(request: Request) {
-  const expires = String(Date.now() + DAYS * 86_400_000);
-  return cookie(request, `${expires}.${sign(expires)}`, DAYS * 86_400);
+/** Remembers this browser. Returns the cookie to send. */
+export async function startSession(request: Request, db: SupabaseClient): Promise<string> {
+  const token = randomToken();
+  const { error } = await db.from('sign_ins').insert({ token_hash: sha256(token), expires_at: new Date(Date.now() + DAYS * 86_400_000).toISOString() });
+  if (error) throw new Error(error.message);
+  return cookie(request, token, DAYS * 86_400);
 }
-export const endSession = (request: Request) => cookie(request, '', 0);
 
-export function hasSession(request: Request): boolean {
-  const [, expires, signature] = request.headers.get('cookie')?.match(/(?:^|;\s*)session=(\d+)\.([\w-]+)/) ?? [];
-  return Boolean(expires) && safeEqual(signature, sign(expires)) && Number(expires) > Date.now();
+export async function endSession(request: Request, db: SupabaseClient): Promise<string> {
+  const token = tokenOf(request);
+  const { error } = token ? await db.from('sign_ins').delete().eq('token_hash', sha256(token)) : { error: null };
+  if (error) throw new Error(error.message);
+  return cookie(request, '', 0);
+}
+
+export async function hasSession(request: Request, db: SupabaseClient): Promise<boolean> {
+  const token = tokenOf(request);
+  if (!token) return false;
+  const { data, error } = await db.from('sign_ins').select('token_hash').eq('token_hash', sha256(token)).gt('expires_at', new Date().toISOString()).maybeSingle();
+  if (error) throw new Error(error.message);
+  return Boolean(data);
 }
 
 /** The visitor's address, from the header that each host sets itself and a visitor cannot fake. */

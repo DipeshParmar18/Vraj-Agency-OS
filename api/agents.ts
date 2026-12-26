@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { HttpError } from '../server/env.js';
-import { adminDb, handle, json, must, requireOwner } from '../server/http.js';
+import { handle, json, must, requireOwner } from '../server/http.js';
 import { enqueue, kickWorker } from '../server/worker.js';
 
 const Body = z.union([
@@ -10,10 +10,9 @@ const Body = z.union([
 
 /** The owner starts an agent, or sends a draft back with changes. */
 export const POST = handle(async (request) => {
-  requireOwner(request);
+  const db = await requireOwner(request);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw new HttpError(400, 'Some details are missing or too long.');
-  const db = adminDb();
   let id: string;
   if ('revise' in parsed.data) {
     const { revise, feedback } = parsed.data;

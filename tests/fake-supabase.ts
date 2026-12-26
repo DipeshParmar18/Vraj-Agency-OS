@@ -37,7 +37,7 @@ export function as<T = Record<string, any>>(pg: PGlite, who: Who, sql: string, p
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 const ident = (s: string) => { if (!/^[a-z_]+$/.test(s)) throw new Error(`bad name ${s}`); return `"${s}"`; };
 const OPS: Record<string, string> = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' };
-const KEYS: Record<string, string> = { metric_daily: 'client_id,source,date,metric', source_snapshots: 'client_id,source', connection_secrets: 'connection_id' };
+const KEYS: Record<string, string> = { metric_daily: 'client_id,source,date,metric', source_snapshots: 'client_id,source', connection_secrets: 'connection_id', owner: 'only_one' };
 
 /** Answers the subset of the Supabase web API that this app uses. */
 export async function supabaseFetch(pg: PGlite, req: Request): Promise<Response> {
@@ -79,6 +79,7 @@ export async function supabaseFetch(pg: PGlite, req: Request): Promise<Response>
       const cols = Object.keys(rows[0]);
       sql = `insert into ${table} (${cols.map(ident).join()}) values ${rows.map((r) => `(${cols.map((c) => bind(r[c])).join()})`).join()}`;
       if (prefer.includes('merge-duplicates')) sql += ` on conflict (${KEYS[path]}) do update set ${cols.map((c) => `${ident(c)} = excluded.${ident(c)}`).join()}`;
+      if (prefer.includes('ignore-duplicates')) sql += ` on conflict (${KEYS[path]}) do nothing`;
       sql += returning;
     } else if (req.method === 'PATCH') {
       const body = await req.json();

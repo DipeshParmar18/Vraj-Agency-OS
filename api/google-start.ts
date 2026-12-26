@@ -1,13 +1,14 @@
-import { randomToken, sha256 } from '../server/crypto.js';
+import { randomToken, sha256, storageKey } from '../server/crypto.js';
 import { appUrl, env } from '../server/env.js';
 import { GOOGLE_SCOPES, redirectUri } from '../server/google.js';
-import { adminDb, handle, json, must, requireOwner } from '../server/http.js';
+import { handle, json, must, requireOwner } from '../server/http.js';
 
 /** Returns the Google sign-in address. The state is single use and tied to this browser. */
 export const POST = handle(async (request) => {
-  requireOwner(request);
+  const db = await requireOwner(request);
+  storageKey();
   const state = randomToken();
-  must(await adminDb().from('oauth_states').insert({ state_hash: sha256(state), expires_at: new Date(Date.now() + 600_000).toISOString() }).select('state_hash'));
+  must(await db.from('oauth_states').insert({ state_hash: sha256(state), expires_at: new Date(Date.now() + 600_000).toISOString() }).select('state_hash'));
   const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   url.search = new URLSearchParams({
     client_id: env('GOOGLE_CLIENT_ID'), redirect_uri: redirectUri(), response_type: 'code', scope: GOOGLE_SCOPES.join(' '),

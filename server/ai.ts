@@ -1,13 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
-import { env, HttpError } from './env.js';
+import { env, hasEnv, HttpError } from './env.js';
 import { must } from './http.js';
 
 // Google's free plan allows far more requests a day on Flash-Lite than on the larger Flash models.
 export const MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 const USED_UP = "Today's free AI requests are used up. They start again at midnight Pacific time, which is 12:30 or 1:30 PM in India.";
+
+/** False while no AI is connected. The rest of the app works without one. */
+export const aiReady = () => hasEnv('GEMINI_API_KEY') || hasEnv('ANTHROPIC_API_KEY');
 
 /** Something an agent can do. The input is checked against the schema before it runs. */
 export interface Tool { name: string; description: string; inputSchema: z.ZodType; run: (input: any) => Promise<string> }

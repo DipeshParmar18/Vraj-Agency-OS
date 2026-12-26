@@ -3,7 +3,7 @@ import { agentById } from '../shared/agents.js';
 import { assertDailyLimit, runAgent, type ChatMessage } from '../server/ai.js';
 import { aiFor } from '../server/claude.js';
 import { HttpError } from '../server/env.js';
-import { adminDb, handle, must, requireOwner } from '../server/http.js';
+import { handle, must, requireOwner } from '../server/http.js';
 import { systemPrompt } from '../server/prompts.js';
 import { jarvisTools } from '../server/tools.js';
 import { enqueue, kickWorker } from '../server/worker.js';
@@ -13,11 +13,10 @@ const MESSAGES_PER_HOUR = 60;
 
 /** Chat with Jarvis. The reply streams back as server-sent events. */
 export const POST = handle(async (request) => {
-  requireOwner(request);
+  const db = await requireOwner(request);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw new HttpError(400, 'Write a message of up to 8,000 characters.');
   const { message } = parsed.data;
-  const db = adminDb();
 
   const { count, error } = await db.from('messages').select('id', { count: 'exact', head: true })
     .eq('role', 'user').gte('created_at', new Date(Date.now() - 3_600_000).toISOString());

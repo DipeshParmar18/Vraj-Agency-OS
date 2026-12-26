@@ -1,6 +1,7 @@
 import { ArrowUp, Mic, Plus, Square, Trash2, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { useAi } from '../lib/auth.js';
 import { askJarvis, refresh, store, useTable } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
 import type { Conversation, Message } from '../lib/types.js';
@@ -15,6 +16,7 @@ type Line = Pick<Message, 'role' | 'content'>;
 
 export function Jarvis() {
   const name = useTeam().agentName('jarvis');
+  const ai = useAi();
   const go = useNavigate(), location = useLocation();
   const chats = useTable<Conversation>('conversations', { order: 'created_at', limit: 40 });
   const [chat, setChat] = useState<string | null>(null);
@@ -93,8 +95,9 @@ export function Jarvis() {
         </div>
         <div className="log"><div aria-live="polite">
           {!lines.length && !doing && (
-            <div className="hello stack"><span className="orb" aria-hidden /><h2 style={{ fontSize: 22 }}>What should the team work on?</h2>
-              <div className="row" style={{ justifyContent: 'center', maxWidth: 620 }}>{STARTERS.map((s) => <button key={s} className="btn" style={{ whiteSpace: 'normal' }} onClick={() => send(s)}>{s}</button>)}</div></div>
+            <div className="hello stack"><span className="orb" aria-hidden /><h2 style={{ fontSize: 22 }}>{ai ? 'What should the team work on?' : `${name} is off for now`}</h2>
+              {!ai && <p className="muted">No AI is connected yet. You can still use clients, leads, tasks and your connected data.</p>}
+              <div className="row" style={{ justifyContent: 'center', maxWidth: 620 }}>{ai && STARTERS.map((s) => <button key={s} className="btn" style={{ whiteSpace: 'normal' }} onClick={() => send(s)}>{s}</button>)}</div></div>
           )}
           {lines.map((l, i) => l.role === 'user' ? <div key={i} className="msg user">{l.content}</div> : <div key={i} className="msg assistant"><span className="orb sm" aria-hidden /><Markdown text={l.content} /></div>)}
           {doing && <div className="msg assistant muted"><span className="orb sm busy" aria-hidden /><span>{doing}</span></div>}
@@ -102,9 +105,9 @@ export function Jarvis() {
           <div ref={end} />
         </div></div>
         <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(draft); }}>
-          <textarea rows={1} aria-label={`Message to ${name}`} placeholder={`Message ${name}`} maxLength={8000} value={draft} onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; }}
+          <textarea rows={1} aria-label={`Message to ${name}`} placeholder={`Message ${name}`} maxLength={8000} disabled={!ai} value={draft} onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(draft); } }} />
-          {Speech && <button type="button" className={`btn icon ${listening ? 'primary' : 'plain'}`} aria-label={listening ? 'Stop listening' : 'Speak'} title="Uses your browser's speech service" onClick={listen}><Mic size={18} /></button>}
+          {Speech && ai && <button type="button" className={`btn icon ${listening ? 'primary' : 'plain'}`} aria-label={listening ? 'Stop listening' : 'Speak'} title="Uses your browser's speech service" onClick={listen}><Mic size={18} /></button>}
           {abort.current ? <button type="button" className="btn icon" aria-label="Stop" onClick={stop}><Square size={16} /></button> : <button className="btn primary icon" aria-label="Send" disabled={!draft.trim()}><ArrowUp size={18} /></button>}
         </form>
       </section>

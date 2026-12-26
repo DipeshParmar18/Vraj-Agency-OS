@@ -1,6 +1,7 @@
 import { ArrowUp, ChevronRight, RefreshCw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { useAi } from '../lib/auth.js';
 import { when } from '../lib/format.js';
 import { useClientNames, useClients } from '../lib/hooks.js';
 import { api, refresh, useTable } from '../lib/store.js';
@@ -12,6 +13,7 @@ import { byUrgency, TaskList } from '../ui/TaskList.js';
 export function Home() {
   const { agentName } = useTeam();
   const chief = agentName('jarvis');
+  const ai = useAi();
   const go = useNavigate();
   const [ask, setAsk] = useState('');
   const clients = useClients();
@@ -35,12 +37,12 @@ export function Home() {
         <div className="stack">
           <div className="row between"><h2>{chief}</h2>
             <div className="row small muted">{briefing?.finished_at && when(briefing.finished_at)}
-              <button className="btn plain" disabled={writing} onClick={() => attempt(async () => { await api('agents', { agent_id: 'jarvis', client_id: null, instruction: '' }); refresh('agent_jobs'); }, `${chief} is writing a new briefing`)}><RefreshCw size={15} aria-hidden />{writing ? 'Writing' : 'New briefing'}</button>
+              <button className="btn plain" disabled={writing || !ai} onClick={() => attempt(async () => { await api('agents', { agent_id: 'jarvis', client_id: null, instruction: '' }); refresh('agent_jobs'); }, `${chief} is writing a new briefing`)}><RefreshCw size={15} aria-hidden />{writing ? 'Writing' : 'New briefing'}</button>
             </div></div>
-          {briefing ? <Markdown text={briefing.result} /> : <p className="muted">No briefing yet. Add your first client and connect its data, then ask for one.</p>}
+          {briefing ? <Markdown text={briefing.result} /> : <p className="muted">{ai ? 'No briefing yet. Add your first client and connect its data, then ask for one.' : `${chief} can write briefings and answer questions once an AI is connected.`}</p>}
         </div>
         <form className="composer" style={{ maxWidth: 'none' }} onSubmit={submit}>
-          <input aria-label={`Ask ${chief}`} placeholder={`Ask ${chief} anything about your agency`} value={ask} onChange={(e) => setAsk(e.target.value)} />
+          <input aria-label={`Ask ${chief}`} placeholder={`Ask ${chief} anything about your agency`} disabled={!ai} value={ask} onChange={(e) => setAsk(e.target.value)} />
           <button className="btn primary icon" aria-label="Send" disabled={!ask.trim()}><ArrowUp size={18} /></button>
         </form>
       </section>

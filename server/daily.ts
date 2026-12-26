@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AGENTS } from '../shared/agents.js';
+import { aiReady } from './ai.js';
 import { must } from './http.js';
 import { syncSource, type SourceRow } from './sync.js';
 import { enqueue, kickWorker } from './worker.js';
@@ -7,6 +8,7 @@ import { enqueue, kickWorker } from './worker.js';
 /** Once a day: refresh all data, then give the AI team its scheduled work. */
 export async function runDaily(db: SupabaseClient, syncForMs = 200_000) {
   await db.from('oauth_states').delete().lt('expires_at', new Date().toISOString());
+  await db.from('sign_ins').delete().lt('expires_at', new Date().toISOString());
   await db.from('login_attempts').delete().lt('at', new Date(Date.now() - 86_400_000).toISOString());
 
   const [settings, agents, clients] = await Promise.all([
@@ -23,7 +25,7 @@ export async function runDaily(db: SupabaseClient, syncForMs = 200_000) {
 
   const cfg = must(settings);
   let queued = 0;
-  if (cfg.schedules_enabled) {
+  if (cfg.schedules_enabled && aiReady()) {
     const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: cfg.timezone }).format(new Date()));
     // Jarvis goes last so the briefing can mention what the others are doing.
     for (const agent of [...AGENTS.slice(1), AGENTS[0]]) {

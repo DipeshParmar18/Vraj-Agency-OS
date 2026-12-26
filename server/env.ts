@@ -6,8 +6,8 @@ export function env(name: string): string {
 }
 export const hasEnv = (name: string) => Boolean(process.env[name]?.trim());
 
-/** The app cannot open without these. */
-export const REQUIRED = ['SUPABASE_URL', 'SUPABASE_SECRET_KEY', 'APP_PASSWORD', 'ENCRYPTION_KEY', 'GEMINI_API_KEY'];
+/** The app cannot open without these. Supabase's Vercel integration adds them. Everything else is asked for where it is used. */
+export const REQUIRED = ['SUPABASE_URL', 'SUPABASE_SECRET_KEY'];
 
 /** The live address with no slash at the end. Netlify and Vercel provide it, so APP_URL is optional. */
 export function appUrl(): string {
