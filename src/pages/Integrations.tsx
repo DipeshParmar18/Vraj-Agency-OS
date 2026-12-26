@@ -6,7 +6,7 @@ import { when } from '../lib/format.js';
 import { useClientNames } from '../lib/hooks.js';
 import { api, refresh, useQuery, useTable } from '../lib/store.js';
 import type { ClientSource, Connection } from '../lib/types.js';
-import { attempt, Empty, Field, Form, Head, Loading, Modal, Notice, Panel, Tag, toast } from '../ui/bits.js';
+import { attempt, Empty, Field, Form, Head, Loading, Modal, Notice, Panel, Tag, toast, sure } from '../ui/bits.js';
 
 const RESULT: Record<string, ['good' | 'bad', string]> = {
   connected: ['good', 'Google is connected. Next, choose an account for each client.'],
@@ -36,7 +36,7 @@ export function Integrations() {
       <Panel title="Google" actions={<button className="btn primary" onClick={connect}><Plus size={16} aria-hidden />Connect Google</button>}>
         {!connections.data ? <Loading /> : !connections.data.length ? <Empty title="No Google account is connected.">One sign-in covers Google Ads, Search Console and GA4.</Empty> : (
           <div className="list">{connections.data.map((c) => <div key={c.id}><div className="grow"><b>{c.label}</b><span className="muted small">Google Ads, Search Console, GA4</span></div>{c.status === 'connected' ? <Tag tone="good">Connected</Tag> : <button className="btn" onClick={connect}>Reconnect</button>}
-            <button className="btn plain danger" onClick={() => { if (confirm(`Disconnect ${c.label}? Every client that uses it stops syncing.`)) void attempt(async () => { await api('sources', { action: 'disconnect', connection_id: c.id }); reload(); }, 'Disconnected'); }}>Disconnect</button></div>)}</div>
+            <button className="btn plain danger" onClick={() => { if (sure(`Disconnect ${c.label}? Every client that uses it stops syncing.`)) void attempt(async () => { await api('sources', { action: 'disconnect', connection_id: c.id }); reload(); }, 'Disconnected'); }}>Disconnect</button></div>)}</div>
         )}
       </Panel>
       <Panel title="Data for each client">
@@ -68,7 +68,7 @@ export function SourceList({ clientId }: { clientId: string }) {
         return (
           <div key={src.id} style={{ flexWrap: 'wrap' }}>
             <div className="grow"><b>{src.name}</b><span className="muted small">{!s ? 'Not connected' : `${s.external_name}, ${s.last_synced_at ? `synced ${when(s.last_synced_at)}` : 'not synced yet'}`}</span>{s?.last_error && <span className="small down" style={{ display: 'block' }}>{s.last_error}</span>}</div>
-            {s ? <><button className="btn plain" disabled={busy === s.id} onClick={() => act(s, 'sync')}><RefreshCw size={15} aria-hidden />{busy === s.id ? 'Syncing' : 'Sync now'}</button><button className="btn plain danger" disabled={busy === s.id} onClick={() => { if (confirm(`Remove ${src.name} from this client? Its saved figures are deleted.`)) void act(s, 'unlink'); }}>Remove</button></>
+            {s ? <><button className="btn plain" disabled={busy === s.id} onClick={() => act(s, 'sync')}><RefreshCw size={15} aria-hidden />{busy === s.id ? 'Syncing' : 'Sync now'}</button><button className="btn plain danger" disabled={busy === s.id} onClick={() => { if (sure(`Remove ${src.name} from this client? Its saved figures are deleted.`)) void act(s, 'unlink'); }}>Remove</button></>
               : <button className="btn" onClick={() => setLinking(src.id)}>Connect</button>}
           </div>
         );

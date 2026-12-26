@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { askJarvis, refresh, store, useTable } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
 import type { Conversation, Message } from '../lib/types.js';
-import { attempt, Markdown, Notice } from '../ui/bits.js';
+import { attempt, Markdown, Notice, sure } from '../ui/bits.js';
 
 const DOING: Record<string, string> = {
   get_agency_overview: 'Looking across the agency', get_client: 'Reading the client file', get_performance: 'Checking the numbers', read_draft: 'Reading a draft',
@@ -88,7 +88,7 @@ export function Jarvis() {
           <div className="row"><span className={`orb sm ${doing ? 'busy' : ''}`} aria-hidden /><h1 style={{ fontSize: 19 }}>{name}</h1></div>
           <div className="row" style={{ gap: 2 }}>
             <button className="btn plain" aria-pressed={voice} onClick={() => { if (voice) speechSynthesis.cancel(); setVoice(!voice); }}>{voice ? <Volume2 size={17} aria-hidden /> : <VolumeX size={17} aria-hidden />}{voice ? 'Voice on' : 'Voice off'}</button>
-            {chat && <button className="btn plain icon" aria-label="Delete this chat" onClick={() => { if (confirm('Delete this chat?')) void attempt(async () => { await store.remove('conversations', chat); refresh('conversations'); await open(null); }, 'Chat deleted'); }}><Trash2 size={17} /></button>}
+            {chat && <button className="btn plain icon" aria-label="Delete this chat" onClick={() => { if (sure('Delete this chat?')) void attempt(async () => { await store.remove('conversations', chat); refresh('conversations'); await open(null); }, 'Chat deleted'); }}><Trash2 size={17} /></button>}
           </div>
         </div>
         <div className="log"><div aria-live="polite">

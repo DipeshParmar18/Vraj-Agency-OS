@@ -9,7 +9,7 @@ import { useClients } from '../lib/hooks.js';
 import { refresh, store, useTable } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
 import type { Goal, Job, Task, WorkItem } from '../lib/types.js';
-import { AgentIcon, attempt, Empty, Field, Form, Head, HealthBar, Loading, Notice, Panel, Tag, toast } from '../ui/bits.js';
+import { AgentIcon, attempt, Empty, Field, Form, Head, HealthBar, Loading, Notice, Panel, Tag, toast, sure } from '../ui/bits.js';
 import { Chart } from '../ui/Chart.js';
 import { ClientForm, RunAgentForm, TaskForm } from '../ui/forms.js';
 import { byUrgency, TaskList } from '../ui/TaskList.js';
@@ -52,7 +52,7 @@ function Overview({ c }: { c: Full }) {
   const go = useNavigate();
   const pending = useTable<WorkItem>('work_items', { eq: { client_id: c.id, status: 'pending' }, order: 'created_at' });
   const remove = () => {
-    if (!confirm(`Delete ${c.name}? This also deletes its tasks, drafts, goals and data. It cannot be undone.`)) return;
+    if (!sure(`Delete ${c.name}? This also deletes its tasks, drafts, goals and data. It cannot be undone.`)) return;
     void attempt(async () => { await store.remove('clients', c.id); refresh('clients', 'tasks', 'work_items'); go('/clients'); }, 'Client deleted');
   };
   return (

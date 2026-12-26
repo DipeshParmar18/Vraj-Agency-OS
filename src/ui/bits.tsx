@@ -4,6 +4,7 @@ import { marked } from 'marked';
 import { useEffect, useId, useRef, useState, useMemo, type FormEvent, type ReactNode } from 'react';
 import { agentById } from '../../shared/agents.js';
 import type { Health } from '../../shared/health.js';
+import { isDemo } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
 import { Avatar } from './avatars.js';
 
@@ -88,6 +89,8 @@ export function Toaster() {
   }, []);
   return <div role="status">{text && <div className="toast">{text}</div>}</div>;
 }
+/** Asks before something is removed. The preview has nothing to lose, and its frame blocks browser questions. */
+export const sure = (question: string) => isDemo || confirm(question);
 /** Runs an action, then shows either the success text or the reason it failed. */
 export async function attempt(fn: () => Promise<unknown>, ok?: string) {
   try { await fn(); if (ok) toast(ok); return true; } catch (e) { toast((e as Error).message); return false; }

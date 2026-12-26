@@ -7,7 +7,7 @@ import { MAX_SKILL, readPicture, readSkills } from '../lib/skills.js';
 import { refresh, store, useQuery, useTable } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
 import type { AgentSetting, Job, Settings, Skill } from '../lib/types.js';
-import { AgentIcon, attempt, Empty, Field, Form, Head, Loading, Modal, Notice, Panel, Tag, toast } from '../ui/bits.js';
+import { AgentIcon, attempt, Empty, Field, Form, Head, Loading, Modal, Notice, Panel, Tag, toast, sure } from '../ui/bits.js';
 import { RunAgentForm } from '../ui/forms.js';
 import { JobTag } from './Home.js';
 
@@ -109,7 +109,7 @@ function Skills({ agent, skills, error, onClose }: { agent: Agent; skills?: Skil
             <div key={k.id}>
               <input type="checkbox" checked={k.enabled} disabled={busy} aria-label={`Use ${k.title}`} onChange={() => act(() => store.update('agent_skills', { id: k.id }, { enabled: !k.enabled }), k.enabled ? 'Skill turned off' : 'Skill turned on')} />
               <details><summary>{k.title}</summary><pre>{k.content}</pre></details>
-              <button className="btn plain icon" disabled={busy} aria-label={`Remove ${k.title}`} onClick={() => { if (confirm(`Remove "${k.title}"?`)) void act(() => store.remove('agent_skills', k.id), 'Skill removed'); }}><Trash2 size={16} /></button>
+              <button className="btn plain icon" disabled={busy} aria-label={`Remove ${k.title}`} onClick={() => { if (sure(`Remove "${k.title}"?`)) void act(() => store.remove('agent_skills', k.id), 'Skill removed'); }}><Trash2 size={16} /></button>
             </div>
           ))}</div>
         )}
