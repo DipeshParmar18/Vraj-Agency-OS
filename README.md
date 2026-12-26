@@ -74,7 +74,7 @@ One Google sign-in covers all three. Use the Google account that has access to y
 3. Create an **OAuth client ID** of type **Web application**. Add this redirect address: `https://your-app.vercel.app/api/google-callback`.
 4. Put the client ID and secret in Vercel, with `ENCRYPTION_KEY`, and deploy again.
 5. On the **Google Ads API** overview page in the same project, apply for **Explorer** access or higher. Test access cannot read real accounts. Google ended separate developer tokens in September 2026, so you do not need one.
-6. In the app, open **Integrations** and choose **Connect Google**. Google may warn that the app is not verified. That is expected for an app only you use.
+6. In the app, open a client, then **Integrations**, and choose **Connect Google**. Each client has its own connections, and you can use a different Google account for each. Google may warn that the app is not verified. That is expected for an app only you use.
 7. Open a client, then **Data sources**, and choose its account for each service.
 
 ### 5. Microsoft Clarity

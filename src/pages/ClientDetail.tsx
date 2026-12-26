@@ -15,10 +15,10 @@ import { ClientForm, RunAgentForm, TaskForm } from '../ui/forms.js';
 import { byUrgency, TaskList } from '../ui/TaskList.js';
 import { StatusTag } from './Clients.js';
 import { JobTag } from './Home.js';
-import { SourceList } from './Integrations.js';
+import { ClientIntegrations } from './Integrations.js';
 
 type Full = NonNullable<ReturnType<typeof useClients>['data']>[number];
-const TABS = [['', 'Overview'], ['performance', 'Performance'], ['work', 'AI team work'], ['tasks', 'Tasks'], ['brief', 'Brief'], ['data', 'Data sources']] as const;
+const TABS = [['', 'Overview'], ['performance', 'Performance'], ['work', 'AI team work'], ['tasks', 'Tasks'], ['brief', 'Brief'], ['integrations', 'Integrations']] as const;
 
 export function ClientDetail() {
   const { id = '', tab = '' } = useParams();
@@ -41,7 +41,7 @@ export function ClientDetail() {
       {tab === 'work' && <Work c={c} />}
       {tab === 'tasks' && <ClientTasks c={c} />}
       {tab === 'brief' && <Brief c={c} />}
-      {tab === 'data' && <Panel title="Data sources"><SourceList clientId={c.id} /></Panel>}
+      {tab === 'integrations' && <ClientIntegrations clientId={c.id} />}
       {open === 'edit' && <ClientForm client={c} onClose={() => setOpen(null)} />}
       {open === 'run' && <RunAgentForm clientId={c.id} agentId={c.services[0]} onClose={() => setOpen(null)} />}
     </>
@@ -101,7 +101,7 @@ function Performance({ c }: { c: Full }) {
   const points = def ? rows.data.filter((r) => r.source === active.id && r.metric === def.key).map((r) => ({ date: r.date, value: Number(r.value) })) : [];
   return (
     <div className="stack" style={{ gap: 22 }}>
-      {!sum || !def ? <div className="panel"><Empty title="No data yet."><Link className="btn primary" to={`/clients/${c.id}/data`}>Connect a data source</Link></Empty></div> : (
+      {!sum || !def ? <div className="panel"><Empty title="No data yet."><Link className="btn primary" to={`/clients/${c.id}/integrations`}>Connect a data source</Link></Empty></div> : (
         <section className="panel">
           <header><div className="seg" style={{ overflowX: 'auto', maxWidth: '100%' }}>{has.map((s) => <button key={s.id} aria-pressed={s.id === active.id} onClick={() => { setSource(s.id); setPicked(''); }}>{s.name}</button>)}</div>
             <span className="muted small">{day(sum.from)} to {day(sum.to)}, compared with the 30 days before</span></header>
