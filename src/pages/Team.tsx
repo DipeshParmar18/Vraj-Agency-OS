@@ -1,6 +1,7 @@
 import { BookOpen, Play, Trash2, Upload } from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
 import { AGENTS, type Agent } from '../../shared/agents.js';
+import { useAi } from '../lib/auth.js';
 import { when } from '../lib/format.js';
 import { useClientNames } from '../lib/hooks.js';
 import { MAX_SKILL, readPicture, readSkills } from '../lib/skills.js';
@@ -21,6 +22,7 @@ export function Team() {
   const used = useQuery(['agent_jobs'], () => store.rpc('ai_requests_today') as Promise<number>);
   const { nameOf } = useClientNames();
   const { agentName } = useTeam();
+  const ai = useAi();
   const [run, setRun] = useState<string | null>(null);
   const [edit, setEdit] = useState<Agent | null>(null);
   const [teach, setTeach] = useState<Agent | null>(null);
@@ -31,7 +33,7 @@ export function Team() {
   const of = (id: string) => data.find((s) => s.agent_id === id);
   return (
     <>
-      <Head title="AI team" actions={used.data != null && <div style={{ width: 280 }} className="stack"><div className="row between small"><span className="muted">Free AI requests today</span><b className="num">{spent} of {limit}</b></div><div className="bar"><i className={spent >= limit ? 'bad' : spent > limit * 0.8 ? 'warn' : 'good'} style={{ width: `${limit ? Math.min(100, (spent / limit) * 100) : 100}%` }} /></div></div>}>
+      <Head title="AI team" actions={ai && used.data != null && <div style={{ width: 280 }} className="stack"><div className="row between small"><span className="muted">Free AI requests today</span><b className="num">{spent} of {limit}</b></div><div className="bar"><i className={spent >= limit ? 'bad' : spent > limit * 0.8 ? 'warn' : 'good'} style={{ width: `${limit ? Math.min(100, (spent / limit) * 100) : 100}%` }} /></div></div>}>
         Each agent has one job. They draft, and nothing goes live without you.
       </Head>
       <div className="grid">{AGENTS.map((a) => {
@@ -44,7 +46,7 @@ export function Team() {
               <div style={{ flex: 1, minWidth: 0 }}><h2>{agentName(a.id)}</h2><b className="small">{a.service}</b><p className="muted small">{a.role}</p></div>
               {working && <Tag tone="info">Working</Tag>}</div>
             <div className="row between"><span className="small muted">{schedule}{claudeOn && s?.ai === 'claude' && ', on Claude'}</span><button className="btn plain" onClick={() => setTeach(a)}><BookOpen size={15} aria-hidden />{on ? `Skills (${on})` : 'Add skills'}</button></div>
-            <div className="row"><button className="btn" style={{ flex: 1 }} onClick={() => setEdit(a)} aria-label={`Set up ${agentName(a.id)}`}>Set up</button><button className="btn" style={{ flex: 1 }} disabled={!s?.enabled} onClick={() => setRun(a.id)} aria-label={`Run ${agentName(a.id)}`}><Play size={15} aria-hidden />Run</button></div>
+            <div className="row"><button className="btn" style={{ flex: 1 }} onClick={() => setEdit(a)} aria-label={`Set up ${agentName(a.id)}`}>Set up</button><button className="btn" style={{ flex: 1 }} disabled={!ai || !s?.enabled} onClick={() => setRun(a.id)} aria-label={`Run ${agentName(a.id)}`}><Play size={15} aria-hidden />Run</button></div>
           </article>
         );
       })}</div>

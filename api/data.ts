@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { HttpError } from '../server/env.js';
-import { adminDb, handle, json, requireOwner } from '../server/http.js';
+import { handle, json, requireOwner } from '../server/http.js';
 
 type Op = 'list' | 'insert' | 'update' | 'remove';
 const VIEW: Op[] = ['list'];
@@ -27,10 +27,10 @@ const Body = z.discriminatedUnion('op', [
 
 /** Everything the pages read and save. The browser never reaches the database itself. */
 export const POST = handle(async (request) => {
-  requireOwner(request);
+  const db = await requireOwner(request);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw new HttpError(400, 'That request is not valid.');
-  const b = parsed.data, db = adminDb();
+  const b = parsed.data;
   const done = (r: { data: unknown; error: { message: string } | null }) => {
     if (r.error) { console.error('data', b.op, r.error.message); throw new HttpError(400, r.error.message.slice(0, 300)); }
     return json({ data: r.data });

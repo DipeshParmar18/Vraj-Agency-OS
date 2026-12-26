@@ -16,6 +16,7 @@ export async function enqueue(db: SupabaseClient, job: { agent_id: string; clien
   if (agent.perClient && !job.client_id) throw new HttpError(400, 'Choose a client for this agent.');
   const setting = must(await db.from('agent_settings').select('enabled, name').eq('agent_id', agent.id).single());
   if (!setting.enabled) throw new HttpError(409, `${setting.name || agent.name} is switched off. Turn it on in AI team.`);
+  await aiFor(db, agent.id); // stops here when the agent has no AI to use
   const { count, error } = await db.from('agent_jobs').select('id', { count: 'exact', head: true }).in('status', ['queued', 'running']);
   if (error) throw new Error(error.message);
   if ((count ?? 0) >= 100) throw new HttpError(429, 'The AI team already has 100 jobs waiting. Let it catch up first.');

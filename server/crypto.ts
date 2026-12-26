@@ -1,21 +1,20 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { env, HttpError } from './env.js';
 
-function key() {
-  return derive('storage');
-}
-
-/** A separate key for each purpose, all from ENCRYPTION_KEY. */
-export function derive(purpose: string): Buffer {
+/** Locks saved Google and Clarity tokens. Call it before starting anything that will save one. */
+export function storageKey(): Buffer {
   const secret = env('ENCRYPTION_KEY');
   if (secret.length < 32) throw new HttpError(503, 'ENCRYPTION_KEY must be at least 32 random characters. See the README.');
-  return createHmac('sha256', secret).update(purpose).digest();
+  return createHmac('sha256', secret).update('storage').digest();
 }
+
+/** A separate key for each short-lived purpose. Nothing saved depends on it, so the Supabase key can be replaced at any time. */
+export const derive = (purpose: string) => createHmac('sha256', env('SUPABASE_SECRET_KEY')).update(purpose).digest();
 
 /** AES-256-GCM. `context` ties the ciphertext to one row, so it cannot be moved to another. */
 export function encrypt(plain: string, context: string) {
   const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', key(), iv).setAAD(Buffer.from(context));
+  const c = createCipheriv('aes-256-gcm', storageKey(), iv).setAAD(Buffer.from(context));
   const body = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
   return ['v1', iv.toString('base64'), c.getAuthTag().toString('base64'), body.toString('base64')].join('.');
 }
@@ -23,7 +22,7 @@ export function encrypt(plain: string, context: string) {
 export function decrypt(sealed: string, context: string) {
   const [v, iv, tag, body] = sealed.split('.');
   if (v !== 'v1') throw new Error('Unknown secret format');
-  const d = createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64'), { authTagLength: 16 });
+  const d = createDecipheriv('aes-256-gcm', storageKey(), Buffer.from(iv, 'base64'), { authTagLength: 16 });
   d.setAAD(Buffer.from(context)).setAuthTag(Buffer.from(tag, 'base64'));
   return Buffer.concat([d.update(Buffer.from(body, 'base64')), d.final()]).toString('utf8');
 }

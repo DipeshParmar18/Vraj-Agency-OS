@@ -1,6 +1,7 @@
 import { Bot, CheckCheck, Handshake, LayoutDashboard, ListTodo, LogOut, Menu, MessageCircle, Moon, Plug, Settings as Cog, Sun, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Route, Routes, useLocation, Link } from 'react-router';
+import { useAi } from './lib/auth.js';
 import { setCurrency } from './lib/format.js';
 import { isDemo, signOut, useTable, refresh } from './lib/store.js';
 import { TeamProvider, useTeam } from './lib/team.js';
@@ -29,6 +30,7 @@ export const App = () => <TeamProvider><Shell /></TeamProvider>;
 
 function Shell() {
   const { agentName } = useTeam();
+  const ai = useAi();
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState(document.documentElement.dataset.theme ?? 'light');
   const { pathname } = useLocation();
@@ -56,6 +58,7 @@ function Shell() {
   return (
     <>
       {isDemo && <div className="demo">Preview with sample data. Changes are not saved.</div>}
+      {!ai && <div className="demo">The AI team is off, because no AI is connected. Everything else works.</div>}
       <div className="topbar"><Brand /><button className="btn plain icon" aria-label="Open menu" onClick={() => setOpen(true)}><Menu size={20} /></button></div>
       <div className="shell">
         {open && <button className="scrim" aria-label="Close menu" onClick={() => setOpen(false)} />}

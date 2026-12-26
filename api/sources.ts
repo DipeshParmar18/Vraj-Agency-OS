@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { encrypt } from '../server/crypto.js';
+import { encrypt, storageKey } from '../server/crypto.js';
 import { hasEnv, HttpError } from '../server/env.js';
 import { accessToken, listAccounts, readSecret } from '../server/google.js';
-import { adminDb, handle, json, must, requireOwner } from '../server/http.js';
+import { handle, json, must, requireOwner } from '../server/http.js';
 import { syncSource, type SourceRow } from '../server/sync.js';
 
 const id = z.string().uuid();
@@ -19,15 +19,15 @@ const Body = z.discriminatedUnion('action', [
 
 /** Everything about integrations. Tokens go in and never come back out. */
 export const POST = handle(async (request) => {
-  requireOwner(request);
+  const db = await requireOwner(request);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw new HttpError(400, 'Some details are missing or not valid.');
-  const b = parsed.data, db = adminDb();
+  const b = parsed.data;
   const sync = async (sourceId: string) => syncSource(db, must(await db.from('client_sources').select('*').eq('id', sourceId).single()) as SourceRow);
 
   switch (b.action) {
     case 'status': // says only whether each value is set
-      return json(Object.fromEntries(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'].map((k) => [k, hasEnv(k)])));
+      return json(Object.fromEntries(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'ENCRYPTION_KEY', 'CRON_SECRET'].map((k) => [k, hasEnv(k)])));
     case 'accounts':
       return json({ accounts: await listAccounts(b.source, await accessToken(db, b.connection_id)) });
     case 'link': {
@@ -38,6 +38,7 @@ export const POST = handle(async (request) => {
       return json(await sync(s.id));
     }
     case 'link_clarity': {
+      storageKey();
       await clearOld(b.client_id, 'clarity');
       const c = must(await db.from('connections').insert({ provider: 'clarity', label: b.name }).select('id').single());
       must(await db.from('connection_secrets').insert({ connection_id: c.id, ciphertext: encrypt(b.token, c.id) }).select('connection_id'));

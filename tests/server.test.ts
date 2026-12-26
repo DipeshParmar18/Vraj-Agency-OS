@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { clientHealth } from '../shared/health.js';
 import { compare, daysAgo } from '../shared/metrics.js';
 import { startSession } from '../server/session.js';
+import { adminDb } from '../server/http.js';
 import { zipSync, strToU8 } from 'fflate';
 import { readSkills } from '../src/lib/skills.js';
 import { decrypt, encrypt, internalAuth } from '../server/crypto.js';
@@ -16,6 +17,8 @@ const background: Promise<unknown>[] = [];
 vi.mock('@vercel/functions', () => ({ waitUntil: (p: Promise<unknown>) => { background.push(p); } }));
 
 const PASSWORD = 'a long test password';
+let signedIn = ''; // the cookie of a signed-in browser
+const newCookie = async () => (await startSession(new Request('https://app.test/'), adminDb())).split(';')[0];
 let pg: PGlite;
 const server = { role: 'service_role' } as const;
 let claude: ((body: any) => object[])[] = [];
@@ -39,15 +42,39 @@ const answer = (parts: object[], finishReason = 'STOP') => () => ({ candidates: 
 const say = (text: string) => answer([{ text }]);
 const use = (name: string, args: object) => answer([{ functionCall: { name, args }, thoughtSignature: 'sig' }]);
 
+// Stands in for Supabase Auth, with one account.
+const account = { email: 'me@x.com', exists: false, confirmed: false, password: '', mails: [] as string[], ended: 0, unchecked: false, fail: '' };
+const jwt = (method: string) => `x.${Buffer.from(JSON.stringify({ amr: [{ method }] })).toString('base64url')}.y`;
+async function auth(path: string, req: Request): Promise<Response> {
+  expect(req.headers.get('apikey')).toBe(SECRET_KEY);
+  const body = await req.json().catch(() => ({}));
+  const user = { id: '00000000-0000-4000-8000-000000000009', email: account.email, email_confirmed_at: account.confirmed ? '2026-01-01' : null, identities: [{}] };
+  const no = (status: number, code: string) => Response.json({ code: status, error_code: code, msg: code }, { status });
+  if (path === 'settings') return Response.json({ mailer_autoconfirm: account.unchecked });
+  if (path === 'signup' && account.fail) return no(429, account.fail);
+  if (path === 'signup') {
+    if (account.confirmed) return Response.json({ ...user, identities: [] });
+    account.exists = true; account.mails.push('confirm');
+    return Response.json(user);
+  }
+  if (path === 'recover') { account.mails.push('reset'); return Response.json({}); }
+  if (path === 'token') return body.password === account.password && account.confirmed ? Response.json({ access_token: jwt('password'), refresh_token: 'r', token_type: 'bearer', expires_in: 3600, user }) : no(400, 'invalid_credentials');
+  if (path === 'user') return req.headers.get('authorization')!.split('.').length === 3 ? Response.json(user) : no(403, 'bad_jwt');
+  if (path.startsWith('admin/users/')) { account.password = body.password; return Response.json(user); }
+  if (path === 'logout') { if (new URL(req.url).searchParams.get('scope') === 'global') account.ended++; return no(403, 'session_not_found'); }
+  throw new Error(path);
+}
+
 beforeAll(async () => {
   pg = await createDb();
   Object.assign(process.env, {
-    SUPABASE_URL: 'https://db.test', SUPABASE_SECRET_KEY: SECRET_KEY, GEMINI_API_KEY: 'g', APP_PASSWORD: PASSWORD,
+    SUPABASE_URL: 'https://db.test', SUPABASE_SECRET_KEY: SECRET_KEY, GEMINI_API_KEY: 'g',
     APP_URL: 'https://app.test', CRON_SECRET: 'cron-secret', ENCRYPTION_KEY: randomBytes(32).toString('base64'), GOOGLE_CLIENT_ID: 'gid', GOOGLE_CLIENT_SECRET: 'gsecret',
   });
   vi.stubGlobal('fetch', async (input: any, init?: any) => {
     const req = new Request(input, init);
     const url = new URL(req.url);
+    if (url.host === 'db.test' && url.pathname.startsWith('/auth/v1/')) return auth(url.pathname.slice(9), req);
     if (url.host === 'db.test') return supabaseFetch(pg, req);
     if (url.host === 'app.test') return (await import('../api/worker.js')).POST(req);
     if (url.host === 'generativelanguage.googleapis.com') {
@@ -70,12 +97,12 @@ beforeAll(async () => {
     const out = google(req.url, text && (text.startsWith('{') ? JSON.parse(text) : Object.fromEntries(new URLSearchParams(text))));
     return out instanceof Response ? out : Response.json(out);
   });
+  signedIn = await newCookie();
 });
 beforeEach(() => { claude = []; gemini = []; sent = []; });
 afterEach(async () => { while (background.length) await background.shift(); });
 
-const signedIn = () => startSession(new Request('https://app.test/')).split(';')[0];
-const post = (body: unknown, cookie = signedIn()) => new Request('https://app.test/api/x', { method: 'POST', headers: { cookie }, body: JSON.stringify(body) });
+const post = (body: unknown, cookie = signedIn) => new Request('https://app.test/api/x', { method: 'POST', headers: { cookie }, body: JSON.stringify(body) });
 const settle = async () => { while (background.length) await background.shift(); };
 
 describe('secrets', () => {
@@ -124,10 +151,12 @@ describe('figures', () => {
 
 describe('access to the server', () => {
   it('refuses everyone who has not signed in', async () => {
-    const forged = `session=${Date.now() + 1e9}.${signedIn().split('.')[1]}`;
+    const forged = `session=${'a'.repeat(43)}`;
+    const old = await newCookie();
+    await as(pg, server, "update sign_ins set expires_at = now() - interval '1 minute' where created_at = (select max(created_at) from sign_ins)");
     for (const name of ['jarvis', 'agents', 'sources', 'google-start', 'data']) {
       const { POST } = await import(`../api/${name}.ts`);
-      for (const cookie of ['', 'session=1.abc', forged]) expect((await POST(post({}, cookie))).status, name).toBe(401);
+      for (const cookie of ['', 'session=1.abc', forged, old]) expect((await POST(post({}, cookie))).status, name).toBe(401);
     }
     const bare = (auth: string) => new Request('https://app.test/', { headers: { Authorization: auth } });
     expect((await (await import('../api/cron.js')).GET(bare('Bearer wrong'))).status).toBe(401);
@@ -135,25 +164,75 @@ describe('access to the server', () => {
     expect((await (await import('../api/worker.js')).POST(bare(internalAuth()))).status).toBe(202);
   });
 
-  it('signs in with the access password and slows down guessing', async () => {
-    const { GET, POST } = await import('../api/session.js');
-    const ok = await POST(post({ password: PASSWORD }, ''));
-    const cookie = ok.headers.get('set-cookie')!;
-    expect(cookie).toMatch(/HttpOnly; Secure; SameSite=Strict/);
-    expect(await (await GET(new Request('https://app.test/', { headers: { cookie: cookie.split(';')[0] } }))).json()).toEqual({ signed_in: true, missing: [] });
-    for (let i = 0; i < 10; i++) expect((await POST(post({ password: 'wrong' }, ''))).status).toBe(401);
-    expect((await POST(post({ password: PASSWORD }, ''))).status).toBe(429);
-    vi.stubEnv('APP_PASSWORD', 'a different password');
-    expect((await (await GET(new Request('https://app.test/', { headers: { cookie: cookie.split(';')[0] } }))).json()).signed_in).toBe(false);
-    vi.stubEnv('APP_PASSWORD', '');
-    expect(await (await GET(new Request('https://app.test/'))).json()).toEqual({ signed_in: false, missing: ['APP_PASSWORD'] });
+  it('emails a link, sets the password, and signs in', async () => {
+    const { GET, POST, DELETE } = await import('../api/session.js');
+    const call = async (body: object) => { const r = await POST(post(body, '')); return { status: r.status, body: await r.json(), cookie: r.headers.get('set-cookie') ?? '' }; };
+    const open = async (cookie: string) => (await (await GET(new Request('https://app.test/', { headers: { cookie: cookie.split(';')[0] } }))).json()).signed_in;
+    const signIn = (email = 'me@x.com', password = PASSWORD) => call({ action: 'sign_in', email, password });
+
+    expect((await call({ action: 'link', email: 'ME@x.com' })).body).toEqual({ sent: true });
+    expect(account.mails).toEqual(['confirm']);
+
+    // Confirming the email is not enough: the password has to be chosen through the link.
+    account.mails = ['confirm']; account.confirmed = true; account.password = PASSWORD;
+    expect((await signIn()).status).toBe(401);
+    const set = (token: string, password = PASSWORD) => call({ action: 'set_password', token, password });
+    expect((await set(jwt('otp'), 'short')).body.error).toContain('12 characters');
+    expect((await set(jwt('password'))).status).toBe(401);
+    expect((await set('nonsense')).status).toBe(401);
+    const first = await set(jwt('otp'));
+    expect(first.cookie).toMatch(/HttpOnly; Secure; SameSite=Strict/);
+    expect(await open(first.cookie)).toBe(true);
+    expect(account.ended).toBe(1);
+
+    // The app now has its owner. Others get the same answer as the owner, but no email and no way in.
+    expect((await call({ action: 'link', email: 'stranger@x.com' })).body).toEqual({ sent: true });
+    expect(account.mails).toEqual(['confirm']);
+    account.email = 'other@x.com';
+    expect((await set(jwt('otp'))).status).toBe(403);
+    account.email = 'me@x.com';
+
+    const second = await signIn();
+    expect(await open(second.cookie)).toBe(true);
+    expect((await signIn('me@x.com', 'wrong')).status).toBe(401);
+    account.email = 'other@x.com';
+    expect((await signIn('other@x.com')).status).toBe(401);
+    account.email = 'me@x.com';
+
+    // A forgotten password: a new link, and every other device is signed out.
+    await call({ action: 'link', email: 'me@x.com' });
+    expect(account.mails).toEqual(['confirm', 'reset']);
+    const third = await set(jwt('otp'), 'another long password');
+    expect([await open(first.cookie), await open(second.cookie), await open(third.cookie)]).toEqual([false, false, true]);
+    await DELETE(new Request('https://app.test/', { method: 'DELETE', headers: { cookie: third.cookie.split(';')[0] } }));
+    expect(await open(third.cookie)).toBe(false);
+
+    for (const k of ['ENCRYPTION_KEY', 'CRON_SECRET', 'GEMINI_API_KEY']) vi.stubEnv(k, ''); // none of these are needed to open the app
+    expect(await open((await signIn('me@x.com', 'another long password')).cookie)).toBe(true);
+    expect((await (await import('../api/google-start.js')).POST(post({}, (await signIn('me@x.com', 'another long password')).cookie.split(';')[0]))).status).toBe(503);
+    vi.stubEnv('SUPABASE_SECRET_KEY', '');
+    expect(await (await GET(new Request('https://app.test/'))).json()).toEqual({ signed_in: false, missing: ['SUPABASE_SECRET_KEY'], ai: false });
     vi.unstubAllEnvs();
+    signedIn = await newCookie();
+  });
+
+  it('explains email problems, and slows down guessing', async () => {
+    const { POST } = await import('../api/session.js');
+    const call = async (body: object) => { const r = await POST(post(body, '')); return [r.status, (await r.json()).error] as const; };
+    account.unchecked = true;
+    expect((await call({ action: 'link', email: 'me@x.com' }))[1]).toContain('Confirm email');
+    account.unchecked = false; account.fail = 'over_email_send_rate_limit';
+    expect((await call({ action: 'link', email: 'me@x.com' }))[1]).toContain('2 emails an hour');
+    account.fail = '';
+    await as(pg, server, 'delete from login_attempts');
+    for (let i = 0; i < 10; i++) expect((await call({ action: 'sign_in', email: 'me@x.com', password: 'wrong' }))[0]).toBe(401);
+    expect((await call({ action: 'sign_in', email: 'me@x.com', password: 'another long password' }))[0]).toBe(429);
   });
 
   it('lets the pages reach only what they need', async () => {
     const { POST } = await import('../api/data.js');
     const call = async (body: object) => { const r = await POST(post(body)); return [r.status, await r.json()] as const; };
-    for (const table of ['connection_secrets', 'oauth_states', 'login_attempts', 'ai_usage', 'nothing']) expect((await call({ op: 'list', table }))[0], table).toBe(403);
+    for (const table of ['connection_secrets', 'oauth_states', 'login_attempts', 'sign_ins', 'owner', 'ai_usage', 'nothing']) expect((await call({ op: 'list', table }))[0], table).toBe(403);
     expect((await call({ op: 'remove', table: 'audit_log', id: '00000000-0000-4000-8000-000000000001' }))[0]).toBe(403);
     expect((await call({ op: 'call', fn: 'claim_job' }))[0]).toBe(400);
     const [, made] = await call({ op: 'insert', table: 'tasks', row: { title: 'Test' } });
@@ -305,6 +384,18 @@ describe('agents', () => {
     const [src] = await as(pg, server, 'select id from client_sources');
     expect(await (await POST(post({ action: 'sync', source_id: src.id }))).json()).toMatchObject({ ok: false });
     expect((await as(pg, server, 'select status from connections'))[0].status).toBe('needs_reconnect');
+  });
+
+  it('works without any AI, and says so', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
+    const jarvis = await (await import('../api/jarvis.js')).POST(post({ conversation_id: null, message: 'Hi' }));
+    expect([jarvis.status, (await jarvis.json()).error]).toEqual([503, 'The AI team is switched off, because no AI is connected yet.']);
+    expect((await (await import('../api/agents.js')).POST(post({ agent_id: 'seo', client_id: clientId }))).status).toBe(503);
+    expect((await (await import('../api/data.js')).POST(post({ op: 'list', table: 'clients' }))).status).toBe(200);
+    const daily = await (await import('../api/cron.js')).GET(new Request('https://app.test/api/cron', { headers: { Authorization: 'Bearer cron-secret' } }));
+    expect(await daily.json()).toEqual({ synced: 1, queued: 0 });
+    expect((await (await (await import('../api/session.js')).GET(new Request('https://app.test/'))).json())).toMatchObject({ missing: [], ai: false });
+    vi.unstubAllEnvs();
   });
 
   it('runs the daily schedule', async () => {

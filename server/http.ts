@@ -7,9 +7,11 @@ export function adminDb(): SupabaseClient {
   return createClient(env('SUPABASE_URL'), env('SUPABASE_SECRET_KEY'), { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 }
 
-/** Refuses anyone who has not entered the access password. */
-export function requireOwner(request: Request): void {
-  if (!hasSession(request)) throw new HttpError(401, 'Please sign in again.');
+/** Refuses anyone who is not signed in. Returns the database, so a page cannot reach it without this check. */
+export async function requireOwner(request: Request): Promise<SupabaseClient> {
+  const db = adminDb();
+  if (!(await hasSession(request, db))) throw new HttpError(401, 'Please sign in again.');
+  return db;
 }
 
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}) {

@@ -1,6 +1,7 @@
 import { Check, Copy, Download } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { useAi } from '../lib/auth.js';
 import { when } from '../lib/format.js';
 import { useClientNames } from '../lib/hooks.js';
 import { api, refresh, store, useTable } from '../lib/store.js';
@@ -39,6 +40,7 @@ export function Approvals() {
 }
 
 function Reader({ item, client }: { item: WorkItem; client: string }) {
+  const ai = useAi();
   const { agentName } = useTeam();
   const [asking, setAsking] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -70,7 +72,7 @@ function Reader({ item, client }: { item: WorkItem; client: string }) {
         <div className="row between">
           <div className="row">
             {item.status === 'pending' && !asking && <><button className="btn primary" disabled={busy} onClick={() => decide('approved', 'Approved')}><Check size={17} aria-hidden />Approve</button><button className="btn" onClick={() => setAsking(true)}>Ask for changes</button><button className="btn plain danger" disabled={busy} onClick={() => decide('rejected', 'Rejected')}>Reject</button></>}
-            {item.status === 'pending' && asking && <><button className="btn primary" disabled={busy || feedback.trim().length < 3} onClick={async () => { setBusy(true); await attempt(async () => { await api('agents', { revise: item.id, feedback: feedback.trim() }); refresh('work_items', 'agent_jobs'); }, 'Sent back. A new version will appear here.'); setBusy(false); }}>Send back</button><button className="btn plain" onClick={() => setAsking(false)}>Cancel</button></>}
+            {item.status === 'pending' && asking && <><button className="btn primary" disabled={!ai || busy || feedback.trim().length < 3} onClick={async () => { setBusy(true); await attempt(async () => { await api('agents', { revise: item.id, feedback: feedback.trim() }); refresh('work_items', 'agent_jobs'); }, 'Sent back. A new version will appear here.'); setBusy(false); }}>Send back</button><button className="btn plain" onClick={() => setAsking(false)}>Cancel</button></>}
             {item.status === 'approved' && <button className="btn primary" disabled={busy} onClick={() => decide('applied', 'Marked as done')}><Check size={17} aria-hidden />Mark as done</button>}
             {(item.status === 'rejected' || item.status === 'applied') && <button className="btn" disabled={busy} onClick={() => decide('pending', 'Moved back to Waiting')}>Move back to Waiting</button>}
           </div>
