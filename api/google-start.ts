@@ -15,5 +15,5 @@ export const POST = handle(async (request) => {
     access_type: 'offline', prompt: 'consent select_account', state,
   }).toString();
   const secure = appUrl().startsWith('https:') ? ' Secure;' : '';
-  return json({ url: url.href }, 200, { 'Set-Cookie': `google_state=${state}; HttpOnly;${secure} SameSite=Lax; Path=/api/google-callback; Max-Age=600` });
+  return json({ url: url.href }, 200, [['Set-Cookie', `google_state=${state}; HttpOnly;${secure} SameSite=Lax; Path=/api/google-callback; Max-Age=600`]]);
 });

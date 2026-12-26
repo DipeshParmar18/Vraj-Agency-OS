@@ -48,7 +48,7 @@ insert into public.owner (email) values ('you@example.com')
 on conflict (only_one) do update set email = excluded.email;
 ```
 
-Then open the app and choose **Create your account**. Enter the same address, open the link that arrives, and choose a password. The app sends no link to any other address.
+Then open the app and choose **Create your account**. Enter the same address and a password, then open the link that arrives in the same browser. In another browser you are asked for the password once more. The app sends no link to any other address.
 
 Supabase's built-in email service sends 2 emails an hour, and Supabase says it delivers only to members of your Supabase organization. To use any other address, add your own email service (SMTP) in Supabase. To change the owner later, run the same SQL with the new address.
 
@@ -119,7 +119,7 @@ Meta Ads has no data connection yet. That agent works from the brief and the web
 
 ## Security
 
-- **One owner.** Supabase checks the email and password, and the server lets in only the owner's email. A password can be set only through a link sent to that email. A new password signs out every device.
+- **One owner.** Supabase checks the email and password, and the server lets in only the owner's email. A password counts only after a link sent to that email was opened. A new password signs out every device.
 - **Limited tries.** Ten tries lock a visitor out for 15 minutes. A sign-in lasts 30 days.
 - **The browser never reaches the database.** Every request goes through the server. Supabase's public keys can read nothing.
 - **Keys stay on the server.** Google and Clarity tokens are encrypted with AES-256-GCM, and the app never sends them to a browser.

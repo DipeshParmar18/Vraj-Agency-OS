@@ -28,7 +28,8 @@ async function send(path: string, method: string, body?: object, signal?: AbortS
 export async function serverCall<T>(path: string, method = 'POST', body?: object): Promise<T> {
   const res = await send(path, method, body);
   const data = await res.json().catch(() => null);
-  if (!res.ok || !data) throw new Error(data?.error ?? `The server returned an error (${res.status}).`);
+  const again = data?.retry_at ? ` You can try again at ${new Date(data.retry_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, or a little sooner.` : '';
+  if (!res.ok || !data) throw new Error((data?.error ?? `The server returned an error (${res.status}).`) + again);
   return data as T;
 }
 export const signOut = async () => { await serverCall('session', 'DELETE'); signedOut.forEach((f) => f()); };
