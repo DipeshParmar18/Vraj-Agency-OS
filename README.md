@@ -1,6 +1,6 @@
 # Vraj Digital Marketing Ai Agency
 
-An operating system for a digital marketing agency run by an AI team. React and TypeScript, Supabase for data, Google's free Gemini API for the agents (Claude is optional and paid), and Netlify for hosting. Everything it needs has a free plan.
+An operating system for a digital marketing agency run by an AI team. React and TypeScript, Supabase for data and sign-in, and Vercel for hosting. The agents use Google's free Gemini API or, if you choose, paid Claude. Without either, the agents are off and everything else works.
 
 You talk to **Jarvis**. Jarvis knows every client, answers from real figures, and gives work to seven specialists. Their drafts wait in **Approvals** until you decide.
 
@@ -28,39 +28,37 @@ Open http://localhost:5173. Without any setup it runs on sample data.
 
 ## Go live
 
-You need free accounts with GitHub, Supabase, Netlify and Google.
+You need free accounts with GitHub, Vercel and Supabase.
 
-### 1. Supabase
+### 1. Vercel and Supabase
 
-1. Create a project on the free plan. The Mumbai region is closest to India.
-2. Open **SQL Editor**. Run each file in `supabase/migrations` once, in number order.
-3. Open **Settings, API Keys** and keep the page open for step 3. You need the project URL and the **secret** key.
+1. In Vercel, import the GitHub repository as a new project.
+2. In the project, open **Storage** and connect a Supabase project on the free plan. This adds `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. The Mumbai region is closest to India.
+3. In Supabase, open **SQL Editor** and run each file in `supabase/migrations` once, in number order.
+4. In Supabase, open **Authentication, URL Configuration** and set **Site URL** to your live address, such as `https://your-app.vercel.app`. The links in emails open this address.
+5. In **Authentication, Sign In / Providers, Email**, keep **Confirm email** on. The app sends no links without it.
+6. Deploy.
 
-You do not create any users. The app has one access password instead.
+### 2. Your account
 
-### 2. Gemini key
+Open the app and choose **Create your account**. Enter the email you use at Supabase, open the link that arrives, and choose a password.
 
-Open [Google AI Studio](https://aistudio.google.com/apikey) and create an API key in a project with **no billing account**. Without billing, Google cannot charge you.
+The first person to do this becomes the only owner. Supabase's built-in email service sends only to members of your Supabase organization, so a stranger cannot get that first link. If you add your own email service (SMTP) in Supabase, create your account **before** you turn it on.
 
-On the free plan, Google may use what the AI reads and writes to improve its products, and people may review it. Do not put passwords, bank details or private client information in briefs, notes or chats.
+The built-in service sends 2 emails an hour. To use another email address later, delete the row in the `owner` table and create the account again.
 
-### 3. Netlify
+### 3. Optional settings
 
-1. Choose **Add new project, Import an existing project**, and pick the GitHub repository. Netlify reads its settings from `netlify.toml`.
-2. Add these environment variables before the first deploy:
+Add these in Vercel under **Settings, Environment Variables** when you need them, then deploy again.
 
-| Name | Value |
+| Name | What it is for |
 |---|---|
-| `SUPABASE_URL` | Supabase project URL |
-| `SUPABASE_SECRET_KEY` | Supabase secret key |
-| `APP_PASSWORD` | The password you want to open the app with, at least 12 characters |
-| `ENCRYPTION_KEY` | At least 32 random characters, from a password manager |
-| `GEMINI_API_KEY` | The key from step 2 |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From step 4. You can add them later |
+| `ENCRYPTION_KEY` | Connecting Google or Clarity. At least 32 random characters from a password manager. Keep a copy: if it is lost, you have to connect every integration again |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Ads, Search Console and GA4, from step 4 |
+| `CRON_SECRET` | The daily run. Any long random text |
+| `GEMINI_API_KEY` | Turns the agents on for free, from [Google AI Studio](https://aistudio.google.com/apikey). Use a project with **no billing account**, so Google cannot charge you |
 
-3. Deploy, then open the address Netlify gives you. After you change a variable, deploy again.
-
-Keep a copy of `ENCRYPTION_KEY` in your password manager. If it is lost, you have to connect every integration again.
+On Gemini's free plan, Google may use what the AI reads and writes to improve its products, and people may review it. Do not put passwords, bank details or private client information in briefs, notes or chats.
 
 ### 4. Google Ads, Search Console and GA4
 
@@ -68,8 +66,8 @@ One Google sign-in covers all three. Use the Google account that has access to y
 
 1. In [Google Cloud](https://console.cloud.google.com), create a project and enable these four APIs: **Google Ads API**, **Google Search Console API**, **Google Analytics Data API** and **Google Analytics Admin API**.
 2. Set up the OAuth consent screen, then change its publishing status to **In production**. In Testing, Google ends the connection after 7 days.
-3. Create an **OAuth client ID** of type **Web application**. Add this redirect address: `https://your-site.netlify.app/api/google-callback`.
-4. Put the client ID and secret in Netlify and deploy again.
+3. Create an **OAuth client ID** of type **Web application**. Add this redirect address: `https://your-app.vercel.app/api/google-callback`.
+4. Put the client ID and secret in Vercel, with `ENCRYPTION_KEY`, and deploy again.
 5. On the **Google Ads API** overview page in the same project, apply for **Explorer** access or higher. Test access cannot read real accounts. Google ended separate developer tokens in September 2026, so you do not need one.
 6. In the app, open **Integrations** and choose **Connect Google**. Google may warn that the app is not verified. That is expected for an app only you use.
 7. Open a client, then **Data sources**, and choose its account for each service.
@@ -86,7 +84,7 @@ Each agent can use up to 60,000 characters of skills at once. Turn a skill off t
 
 ## How it runs
 
-- Each day at about 8:00 AM India time, the app refreshes all data and starts the agents that are due. Change the days in **AI team**, or the hour in `netlify/functions/daily-run.mts` (the time there is UTC).
+- With `CRON_SECRET` set, the app refreshes all data each day between 8:00 and 9:00 AM India time and starts the agents that are due. Change the days in **AI team**, or the hour in `vercel.json` (the time there is UTC).
 - Each agent works only on active and onboarding clients that have its service ticked.
 - One run uses several AI requests. The team stops at the daily number in **Settings**. Google does not publish a fixed free allowance. It has been about 500 requests a day for this model, and it can change.
 
@@ -94,7 +92,7 @@ Each agent can use up to 60,000 characters of skills at once. Turn a skill off t
 
 | Service | Free plan | At the limit |
 |---|---|---|
-| Netlify | 300 credits a month. Business use is allowed | The site pauses until next month |
+| Vercel | The Hobby plan, for personal and non-commercial use only | The site pauses until the limit resets |
 | Supabase | 500 MB of data | Saving stops. A project with no activity for a week is paused; the daily run prevents that |
 | Gemini | About 500 requests a day | The AI team waits until the next day |
 
@@ -104,7 +102,7 @@ Each agent can use up to 60,000 characters of skills at once. Turn a skill off t
 2. In **Settings**, set how many Claude requests a day the whole team may use.
 3. In **AI team, Set up**, choose Claude for each agent that should use it.
 
-After that many requests, those agents use Gemini until the next day.
+After that many requests, those agents use Gemini until the next day, or stop if Gemini is not connected.
 
 ## What agents can and cannot do
 
@@ -116,7 +114,8 @@ Meta Ads has no data connection yet. That agent works from the brief and the web
 
 ## Security
 
-- **One password.** The server checks it and signs the browser in for 30 days. Ten wrong tries lock that visitor out for 15 minutes. Changing `APP_PASSWORD` signs out every device.
+- **One owner.** Supabase checks the email and password, and the server lets in only the owner's email. A password can be set only through a link sent to that email. A new password signs out every device.
+- **Limited tries.** Ten tries lock a visitor out for 15 minutes. A sign-in lasts 30 days.
 - **The browser never reaches the database.** Every request goes through the server. Supabase's public keys can read nothing.
 - **Keys stay on the server.** Google and Clarity tokens are encrypted with AES-256-GCM, and the app never sends them to a browser.
 - **Agents are contained.** An agent working on one client cannot reach another client. Text from web pages and leads is treated as material, never as instructions. The page reader refuses private network addresses.
@@ -142,4 +141,4 @@ All colors are at the top of `src/styles.css`, once for light and once for dark.
 
 To change what an agent knows, edit its `playbook` in `shared/agents.ts`. Run `npm test` before you deploy.
 
-The code also runs on Vercel: add the same variables plus `CRON_SECRET`. Vercel's free Hobby plan is only for personal or non-commercial use, so an agency needs its paid plan there. Vercel does not deploy branches that start with `claude/` (see `git` in `vercel.json`).
+Vercel does not deploy branches that start with `claude/` (see `git` in `vercel.json`). The `netlify` folder lets the same code run on Netlify instead.
