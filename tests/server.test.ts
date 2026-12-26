@@ -43,12 +43,12 @@ const say = (text: string) => answer([{ text }]);
 const use = (name: string, args: object) => answer([{ functionCall: { name, args }, thoughtSignature: 'sig' }]);
 
 // Stands in for Supabase Auth, with one account.
-const account = { email: 'me@x.com', exists: false, confirmed: false, password: '', mails: [] as string[], ended: 0, unchecked: false, fail: '' };
+const account = { email: 'me@x.com', exists: false, confirmed: false, password: '', set: false, mails: [] as string[], ended: 0, unchecked: false, fail: '' };
 const jwt = (method: string) => `x.${Buffer.from(JSON.stringify({ amr: [{ method }] })).toString('base64url')}.y`;
 async function auth(path: string, req: Request): Promise<Response> {
   expect(req.headers.get('apikey')).toBe(SECRET_KEY);
   const body = await req.json().catch(() => ({}));
-  const user = { id: '00000000-0000-4000-8000-000000000009', email: account.email, email_confirmed_at: account.confirmed ? '2026-01-01' : null, identities: [{}] };
+  const user = { id: '00000000-0000-4000-8000-000000000009', email: account.email, email_confirmed_at: account.confirmed ? '2026-01-01' : null, app_metadata: { password_set: account.set }, identities: [{}] };
   const no = (status: number, code: string) => Response.json({ code: status, error_code: code, msg: code }, { status });
   if (path === 'settings') return Response.json({ mailer_autoconfirm: account.unchecked });
   if (path === 'signup' && account.fail) return no(429, account.fail);
@@ -60,7 +60,7 @@ async function auth(path: string, req: Request): Promise<Response> {
   if (path === 'recover') { account.mails.push('reset'); return Response.json({}); }
   if (path === 'token') return body.password === account.password && account.confirmed ? Response.json({ access_token: jwt('password'), refresh_token: 'r', token_type: 'bearer', expires_in: 3600, user }) : no(400, 'invalid_credentials');
   if (path === 'user') return req.headers.get('authorization')!.split('.').length === 3 ? Response.json(user) : no(403, 'bad_jwt');
-  if (path.startsWith('admin/users/')) { account.password = body.password; return Response.json(user); }
+  if (path.startsWith('admin/users/')) { account.password = body.password; account.set = body.app_metadata.password_set; return Response.json(user); }
   if (path === 'logout') { if (new URL(req.url).searchParams.get('scope') === 'global') account.ended++; return no(403, 'session_not_found'); }
   throw new Error(path);
 }
@@ -170,6 +170,14 @@ describe('access to the server', () => {
     const open = async (cookie: string) => (await (await GET(new Request('https://app.test/', { headers: { cookie: cookie.split(';')[0] } }))).json()).signed_in;
     const signIn = (email = 'me@x.com', password = PASSWORD) => call({ action: 'sign_in', email, password });
 
+    // Nobody can claim the app before the owner's email is set.
+    account.confirmed = true;
+    expect((await call({ action: 'link', email: 'me@x.com' })).status).toBe(503);
+    expect((await call({ action: 'set_password', token: jwt('otp'), password: PASSWORD })).status).toBe(503);
+    expect([account.mails, account.password]).toEqual([[], '']);
+    account.confirmed = false;
+    await as(pg, server, "insert into owner (email) values ('me@x.com')");
+
     expect((await call({ action: 'link', email: 'ME@x.com' })).body).toEqual({ sent: true });
     expect(account.mails).toEqual(['confirm']);
 
@@ -185,7 +193,7 @@ describe('access to the server', () => {
     expect(await open(first.cookie)).toBe(true);
     expect(account.ended).toBe(1);
 
-    // The app now has its owner. Others get the same answer as the owner, but no email and no way in.
+    // Others get the same answer as the owner, but no email and no way in.
     expect((await call({ action: 'link', email: 'stranger@x.com' })).body).toEqual({ sent: true });
     expect(account.mails).toEqual(['confirm']);
     account.email = 'other@x.com';

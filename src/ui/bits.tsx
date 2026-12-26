@@ -63,7 +63,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 }
 
 /** A form that shows its own errors and blocks double submits. */
-export function Form({ onSubmit, submit, children, extra }: { onSubmit: (data: Record<string, string>, form: FormData) => Promise<void>; submit: string; children: ReactNode; extra?: ReactNode }) {
+export function Form({ onSubmit, submit, off, children, extra }: { onSubmit: (data: Record<string, string>, form: FormData) => Promise<void>; submit: string; off?: boolean; children: ReactNode; extra?: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const go = async (e: FormEvent<HTMLFormElement>) => {
@@ -74,7 +74,7 @@ export function Form({ onSubmit, submit, children, extra }: { onSubmit: (data: R
     catch (err) { setError((err as Error).message); }
     setBusy(false);
   };
-  return <form className="form" onSubmit={go}>{children}{error && <Notice tone="bad">{error}</Notice>}<div className="row"><button className="btn primary" disabled={busy}>{busy ? 'Working' : submit}</button>{extra}</div></form>;
+  return <form className="form" onSubmit={go}>{children}{error && <Notice tone="bad">{error}</Notice>}<div className="row"><button className="btn primary" disabled={busy || off}>{busy ? 'Working' : submit}</button>{extra}</div></form>;
 }
 export const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
 

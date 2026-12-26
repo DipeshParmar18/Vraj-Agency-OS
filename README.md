@@ -41,11 +41,16 @@ You need free accounts with GitHub, Vercel and Supabase.
 
 ### 2. Your account
 
-Open the app and choose **Create your account**. Enter the email you use at Supabase, open the link that arrives, and choose a password.
+First set the one email address that may use the app. In Supabase, open **SQL Editor** and run this with your own address, in small letters:
 
-The first person to do this becomes the only owner. Supabase's built-in email service sends only to members of your Supabase organization, so a stranger cannot get that first link. If you add your own email service (SMTP) in Supabase, create your account **before** you turn it on.
+```sql
+insert into public.owner (email) values ('you@example.com')
+on conflict (only_one) do update set email = excluded.email;
+```
 
-The built-in service sends 2 emails an hour. To use another email address later, delete the row in the `owner` table and create the account again.
+Then open the app and choose **Create your account**. Enter the same address, open the link that arrives, and choose a password. The app sends no link to any other address.
+
+Supabase's built-in email service sends 2 emails an hour, and Supabase says it delivers only to members of your Supabase organization. To use any other address, add your own email service (SMTP) in Supabase. To change the owner later, run the same SQL with the new address.
 
 ### 3. Optional settings
 

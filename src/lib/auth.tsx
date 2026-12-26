@@ -17,6 +17,30 @@ const link = new URLSearchParams(isDemo ? '' : location.hash.slice(1));
 const token = link.get('access_token'), broken = link.has('error');
 if (token || broken) history.replaceState(null, '', '/');
 
+// Supabase sends only 2 emails an hour, so the app waits between them. A reload does not reset the wait.
+const WAIT_MS = 5 * 60_000;
+const SENT = 'link-sent';
+const lastSent = () => { try { return JSON.parse(sessionStorage.getItem(SENT) ?? 'null') as { email: string; at: number } | null; } catch { return null; } };
+
+/** Emails a link, then counts down until the next one is allowed. */
+function useLink() {
+  const [last, setLast] = useState(lastSent);
+  const [now, setNow] = useState(Date.now);
+  const left = last ? Math.max(0, Math.ceil((last.at + WAIT_MS - now) / 1000)) : 0;
+  useEffect(() => {
+    if (!left) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [left > 0]);
+  const send = async (email: string) => {
+    await serverCall('session', 'POST', { action: 'link', email });
+    const sent = { email, at: Date.now() };
+    try { sessionStorage.setItem(SENT, JSON.stringify(sent)); } catch { /* storage is blocked: the wait lasts until reload */ }
+    setNow(sent.at); setLast(sent);
+  };
+  return { send, email: last?.email ?? '', left, clock: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` };
+}
+
 /** Asks for the owner's email and password. The server checks the session again on every request. */
 export function Gate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -45,13 +69,15 @@ export function Gate({ children }: { children: ReactNode }) {
 
 function Account({ view, go, enter }: { view: View; go: (v: View) => void; enter: () => void }) {
   const to = (v: View, text: string) => <button type="button" className="btn plain" onClick={() => go(v)}>{text}</button>;
+  const mail = useLink();
   const emailField = <Field label="Email"><input name="email" type="email" autoComplete="username" required autoFocus maxLength={320} /></Field>;
 
   if (view === 'sent') return (
     <>
-      <Notice tone="good">If this email can use the app, a link is on its way. Open it to choose your password. Check your spam folder too.</Notice>
-      <p className="muted small">The link works once. Supabase's free email service sends up to 2 emails an hour.</p>
-      <div className="row">{to('sign_in', 'Back to sign in')}</div>
+      <Notice tone="good">If this email can use the app, a link is on its way to <b>{mail.email}</b>. Open it to choose your password. Check your spam folder too.</Notice>
+      <Form submit={mail.left ? `Send again in ${mail.clock}` : 'Send the email again'} off={mail.left > 0} onSubmit={() => mail.send(mail.email)} extra={<>{to('create', 'Change email')}{to('sign_in', 'Back to sign in')}</>}>
+        <p className="muted small">Only the newest link works, and only once. Supabase's free email service sends up to 2 emails an hour.</p>
+      </Form>
     </>
   );
   if (view === 'choose') return (
@@ -77,8 +103,12 @@ function Account({ view, go, enter }: { view: View; go: (v: View) => void; enter
     </>
   );
   return (
-    <Form key={view} submit={view === 'create' ? 'Confirm my email' : 'Send the link'} onSubmit={async (d) => { await serverCall('session', 'POST', { action: 'link', email: d.email }); go('sent'); }} extra={to('sign_in', 'Back to sign in')}>
-      <p>{view === 'create' ? 'Use the email you have at Supabase. We send a link there to confirm that it is yours, and you then choose your password.' : 'We email you a link. Only that link lets you set a new password.'}</p>
+    <Form key={view} submit={view === 'create' ? 'Confirm my email' : 'Send the link'} onSubmit={async (d) => {
+      // The same address has to wait. A corrected one does not.
+      if (!mail.left || d.email.toLowerCase() !== mail.email.toLowerCase()) await mail.send(d.email);
+      go('sent');
+    }} extra={to('sign_in', 'Back to sign in')}>
+      <p>{view === 'create' ? 'Use the email that owns this app. We send a link there to confirm that it is yours, and you then choose your password.' : 'We email you a link. Only that link lets you set a new password.'}</p>
       {emailField}
     </Form>
   );
