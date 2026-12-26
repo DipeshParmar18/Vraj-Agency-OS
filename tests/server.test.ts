@@ -43,7 +43,7 @@ const say = (text: string) => answer([{ text }]);
 const use = (name: string, args: object) => answer([{ functionCall: { name, args }, thoughtSignature: 'sig' }]);
 
 // Stands in for Supabase Auth, with one account.
-const account = { email: 'me@x.com', exists: false, confirmed: false, password: '', set: false, mails: [] as string[], ended: 0, unchecked: false, fail: '' };
+const account = { email: 'me@x.com', exists: false, confirmed: false, password: '', set: false, mails: [] as string[], ended: 0, unchecked: false, fail: '', lastMail: '' };
 const jwt = (method: string) => `x.${Buffer.from(JSON.stringify({ amr: [{ method }] })).toString('base64url')}.y`;
 async function auth(path: string, req: Request): Promise<Response> {
   expect(req.headers.get('apikey')).toBe(SECRET_KEY);
@@ -57,6 +57,7 @@ async function auth(path: string, req: Request): Promise<Response> {
     account.exists = true; account.mails.push('confirm');
     return Response.json(user);
   }
+  if (path === 'admin/users') return Response.json({ users: [{ ...user, confirmation_sent_at: account.lastMail }] });
   if (path === 'recover') { account.mails.push('reset'); return Response.json({}); }
   if (path === 'token') return body.password === account.password && account.confirmed ? Response.json({ access_token: jwt('password'), refresh_token: 'r', token_type: 'bearer', expires_in: 3600, user }) : no(400, 'invalid_credentials');
   if (path === 'user') return req.headers.get('authorization')!.split('.').length === 3 ? Response.json(user) : no(403, 'bad_jwt');
@@ -224,6 +225,44 @@ describe('access to the server', () => {
     signedIn = await newCookie();
   });
 
+  it('takes the password at sign-up, but only the browser that typed it can use it', async () => {
+    const { POST } = await import('../api/session.js');
+    const call = async (body: object, cookie = '') => { const r = await POST(post(body, cookie)); return { body: await r.json(), cookies: r.headers.getSetCookie() }; };
+    Object.assign(account, { confirmed: false, set: false, password: '', mails: [] });
+    const signUp = (password: string | null, more = {}) => call({ action: 'link', email: 'Me@x.com', password, ...more });
+    const open = (cookie: string) => call({ action: 'set_password', token: jwt('otp') }, cookie);
+    const kept = (r: { cookies: string[] }) => r.cookies.find((c) => c.startsWith('new_password='))!.split(';')[0];
+
+    const mine = await signUp('chosen at sign-up');
+    expect(mine.cookies[0]).toMatch(/HttpOnly; Secure; SameSite=Strict; Max-Age=3600/);
+    expect(mine.cookies[0]).not.toContain('chosen');
+    await signUp('typed by a stranger');
+    account.confirmed = true;
+
+    // Another browser, a changed cookie, and one made for another email are all asked for a password.
+    const other = kept(await call({ action: 'link', email: 'stranger@x.com', password: 'typed by a stranger' }));
+    for (const cookie of ['', kept(mine).slice(0, -6) + 'AAAAAA', other]) expect((await open(cookie)).body, cookie).toEqual({ signed_in: false });
+    expect([account.password, account.set]).toEqual(['', false]);
+
+    const done = await open(kept(mine));
+    expect([done.body, account.password, account.set]).toEqual([{ signed_in: true }, 'chosen at sign-up', true]);
+    expect(done.cookies.map((c) => c.split('=')[0])).toEqual(['session', 'new_password']);
+
+    // During the wait no email goes out, but the newest password counts. A forgotten one is dropped.
+    account.mails = [];
+    await open(kept(await signUp('a corrected password', { waiting: true })));
+    expect([account.mails, account.password]).toEqual([[], 'a corrected password']);
+    expect((await open(kept(await signUp(null)))).body).toEqual({ signed_in: false });
+    expect((await call({ action: 'link', email: 'me@x.com' })).cookies).toEqual([]);
+
+    const late = kept(await signUp('chosen too long ago'));
+    vi.useFakeTimers({ now: Date.now() + 3_601_000, toFake: ['Date'] });
+    try { expect((await open(late)).body).toEqual({ signed_in: false }); } finally { vi.useRealTimers(); }
+    await call({ action: 'set_password', token: jwt('otp'), password: 'another long password' });
+    signedIn = await newCookie();
+    await as(pg, server, 'delete from login_attempts');
+  });
+
   it('explains email problems, and slows down guessing', async () => {
     const { POST } = await import('../api/session.js');
     const call = async (body: object) => { const r = await POST(post(body, '')); return [r.status, (await r.json()).error] as const; };
@@ -231,6 +270,9 @@ describe('access to the server', () => {
     expect((await call({ action: 'link', email: 'me@x.com' }))[1]).toContain('Confirm email');
     account.unchecked = false; account.fail = 'over_email_send_rate_limit';
     expect((await call({ action: 'link', email: 'me@x.com' }))[1]).toContain('2 emails an hour');
+    account.lastMail = new Date(Date.now() - 1_200_000).toISOString();
+    const full = await (await POST(post({ action: 'link', email: 'me@x.com' }, ''))).json();
+    expect(Date.parse(full.retry_at) - Date.parse(account.lastMail)).toBe(3_600_000);
     account.fail = '';
     await as(pg, server, 'delete from login_attempts');
     for (let i = 0; i < 10; i++) expect((await call({ action: 'sign_in', email: 'me@x.com', password: 'wrong' }))[0]).toBe(401);

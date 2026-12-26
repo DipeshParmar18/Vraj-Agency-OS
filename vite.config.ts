@@ -20,7 +20,7 @@ function localApi(): Plugin {
             method: req.method, headers: req.headers as Record<string, string>, body: chunks.length ? Buffer.concat(chunks) : undefined,
           }));
           res.statusCode = out.status;
-          out.headers.forEach((v, k) => res.setHeader(k, v));
+          out.headers.forEach((v, k) => res.appendHeader(k, v));
           if (out.body) for await (const part of out.body) res.write(part);
           res.end();
         } catch (e) { next(e); }

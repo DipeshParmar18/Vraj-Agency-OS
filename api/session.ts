@@ -4,17 +4,19 @@ import { checkPassword, MIN_PASSWORD, sendLink, setPassword } from '../server/ac
 import { aiReady } from '../server/ai.js';
 import { HttpError, hasEnv, REQUIRED } from '../server/env.js';
 import { adminDb, handle, json, must } from '../server/http.js';
-import { endSession, hasSession, startSession, visitor } from '../server/session.js';
+import { endSession, forgetPassword, hasSession, keepPassword, keptPassword, startSession, visitor } from '../server/session.js';
 
 const WINDOW_MS = 15 * 60_000;
 const PER_VISITOR = 10;
 const IN_TOTAL = 100;
 
 const email = z.string().trim().max(320).pipe(z.email());
+const newPassword = z.string().min(MIN_PASSWORD, `Use at least ${MIN_PASSWORD} characters.`).refine((p) => Buffer.byteLength(p) <= 72, 'Use a shorter password, up to 72 characters.');
 const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('sign_in'), email, password: z.string().min(1).max(500) }),
-  z.object({ action: z.literal('link'), email }),
-  z.object({ action: z.literal('set_password'), token: z.string().min(1).max(5000), password: z.string().min(MIN_PASSWORD, `Use at least ${MIN_PASSWORD} characters.`).refine((p) => Buffer.byteLength(p) <= 72, 'Use a shorter password, up to 72 characters.') }),
+  // password: a string at sign-up, null when it was forgotten, left out to send again. waiting: a link was just sent, so no new one.
+  z.object({ action: z.literal('link'), email, password: newPassword.nullish(), waiting: z.boolean().optional() }),
+  z.object({ action: z.literal('set_password'), token: z.string().min(1).max(5000), password: newPassword.optional() }),
 ]);
 
 /** Tells the app whether to show the sign-in page, which settings are still missing, and whether the agents have an AI. */
@@ -39,14 +41,18 @@ export const POST = handle(async (request) => {
   if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.path[0] === 'password' ? parsed.error.issues[0].message : 'Enter a valid email address.');
   const b = parsed.data, db = adminDb(), source = visitor(request);
   await slowDown(db, source);
-  if (b.action === 'link') { await sendLink(db, b.email); return json({ sent: true }); }
+  if (b.action === 'link') {
+    if (!b.waiting) await sendLink(db, b.email);
+    const { password } = b;
+    return json({ sent: true }, 200, password === undefined ? [] : [['Set-Cookie', password === null ? forgetPassword(request) : keepPassword(request, b.email, password)]]);
+  }
   if (b.action === 'sign_in') await checkPassword(db, b.email, b.password);
   else {
-    await setPassword(db, b.token, b.password);
+    if (!(await setPassword(db, b.token, (owner) => b.password ?? keptPassword(request, owner)))) return json({ signed_in: false });
     must(await db.from('sign_ins').delete().gte('expires_at', '-infinity').select('token_hash')); // signs out every device
   }
   must(await db.from('login_attempts').delete().eq('source', source).select('id'));
-  return json({ signed_in: true }, 200, { 'Set-Cookie': await startSession(request, db) });
+  return json({ signed_in: true }, 200, [['Set-Cookie', await startSession(request, db)], ['Set-Cookie', forgetPassword(request)]]);
 });
 
-export const DELETE = handle(async (request) => json({ signed_in: false }, 200, { 'Set-Cookie': await endSession(request, adminDb()) }));
+export const DELETE = handle(async (request) => json({ signed_in: false }, 200, [['Set-Cookie', await endSession(request, adminDb())]]));

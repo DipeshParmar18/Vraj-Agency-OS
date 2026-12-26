@@ -14,8 +14,8 @@ export async function requireOwner(request: Request): Promise<SupabaseClient> {
   return db;
 }
 
-export function json(data: unknown, status = 200, headers: Record<string, string> = {}) {
-  return Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
+export function json(data: unknown, status = 200, headers: [string, string][] = []) {
+  return Response.json(data, { status, headers: [['Cache-Control', 'no-store'], ...headers] });
 }
 
 /** Wraps a handler so unexpected errors are logged but never shown to the browser. */
@@ -24,7 +24,7 @@ export function handle(fn: (request: Request) => Promise<Response>) {
     try {
       return await fn(request);
     } catch (e) {
-      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      if (e instanceof HttpError) return json({ error: e.message, retry_at: e.retryAt }, e.status);
       console.error(e);
       return json({ error: 'Something went wrong on the server. Please try again.' }, 500);
     }

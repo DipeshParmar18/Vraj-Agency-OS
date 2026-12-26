@@ -17,7 +17,7 @@ export function appUrl(): string {
   return found.replace(/\/$/, '');
 }
 
-/** An error whose message is safe to show in the app. */
+/** An error whose message is safe to show in the app. `retryAt` is when trying again will work. */
 export class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public retryAt?: Date) { super(message); }
 }

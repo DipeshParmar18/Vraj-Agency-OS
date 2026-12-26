@@ -5,7 +5,7 @@ import { isDemo, onSignedOut, serverCall } from './store.js';
 const NAME = 'Vraj Digital Marketing Ai Agency';
 const MIN_PASSWORD = 12;
 interface Session { signed_in: boolean; missing: string[]; ai: boolean }
-type View = 'sign_in' | 'create' | 'forgot' | 'sent' | 'choose';
+type View = 'sign_in' | 'create' | 'forgot' | 'sent' | 'opened' | 'choose';
 
 const Ai = createContext(true);
 /** False while no AI is connected, so the agents cannot work. */
@@ -32,8 +32,12 @@ function useLink() {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [left > 0]);
-  const send = async (email: string) => {
-    await serverCall('session', 'POST', { action: 'link', email });
+  /** `password` is the one chosen at sign-up, or null when it was forgotten. */
+  const send = async (email: string, password?: string | null) => {
+    // The same address has to wait. A corrected one does not.
+    const waiting = left > 0 && email.toLowerCase() === last!.email.toLowerCase();
+    await serverCall('session', 'POST', { action: 'link', email, password, waiting });
+    if (waiting) return;
     const sent = { email, at: Date.now() };
     try { sessionStorage.setItem(SENT, JSON.stringify(sent)); } catch { /* storage is blocked: the wait lasts until reload */ }
     setNow(sent.at); setLast(sent);
@@ -41,11 +45,28 @@ function useLink() {
   return { send, email: last?.email ?? '', left, clock: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` };
 }
 
+/** Finishes a sign-up with the password this browser chose. False if it has to be chosen now. Runs once, because the link works once. */
+let finishing: Promise<boolean> | undefined;
+const finish = () => finishing ??= serverCall<Session>('session', 'POST', { action: 'set_password', token }).then((s) => s.signed_in);
+
+/** The new password, typed twice. */
+function newPassword(f: FormData) {
+  const password = String(f.get('password'));
+  if (password !== f.get('again')) throw new Error('The two passwords are not the same.');
+  return password;
+}
+const NewPassword = ({ hint = '', autoFocus = false }) => (
+  <>
+    <Field label="Password" hint={`At least ${MIN_PASSWORD} characters.${hint}`}><input name="password" type="password" autoComplete="new-password" required autoFocus={autoFocus} minLength={MIN_PASSWORD} maxLength={72} /></Field>
+    <Field label="Password again"><input name="again" type="password" autoComplete="new-password" required maxLength={72} /></Field>
+  </>
+);
+
 /** Asks for the owner's email and password. The server checks the session again on every request. */
 export function Gate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState('');
-  const [view, setView] = useState<View>(token ? 'choose' : 'sign_in');
+  const [view, setView] = useState<View>(token ? 'opened' : 'sign_in');
   const check = useCallback(() => {
     if (isDemo) return;
     setError('');
@@ -53,7 +74,7 @@ export function Gate({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => { check(); return onSignedOut(() => { setView('sign_in'); setSession((s) => ({ missing: [], ai: s?.ai ?? true, signed_in: false })); }); }, [check]);
 
-  if (isDemo || (session?.signed_in && view !== 'choose')) return <Ai value={isDemo || session!.ai}>{children}</Ai>;
+  if (isDemo || (session?.signed_in && view !== 'opened' && view !== 'choose')) return <Ai value={isDemo || session!.ai}>{children}</Ai>;
   if (!session && !error) return <Loading />;
   const enter = () => { setView('sign_in'); setSession((s) => ({ ...s!, signed_in: true })); };
   return (
@@ -70,11 +91,14 @@ export function Gate({ children }: { children: ReactNode }) {
 function Account({ view, go, enter }: { view: View; go: (v: View) => void; enter: () => void }) {
   const to = (v: View, text: string) => <button type="button" className="btn plain" onClick={() => go(v)}>{text}</button>;
   const mail = useLink();
+  const [problem, setProblem] = useState('');
+  useEffect(() => { if (view === 'opened') finish().then((done) => (done ? enter() : go('choose')), (e: Error) => { setProblem(e.message); go('choose'); }); }, [view]);
   const emailField = <Field label="Email"><input name="email" type="email" autoComplete="username" required autoFocus maxLength={320} /></Field>;
 
+  if (view === 'opened') return <Loading />;
   if (view === 'sent') return (
     <>
-      <Notice tone="good">If this email can use the app, a link is on its way to <b>{mail.email}</b>. Open it to choose your password. Check your spam folder too.</Notice>
+      <Notice tone="good">If this email can use the app, a link is on its way to <b>{mail.email}</b>. Open it in this browser to finish. Check your spam folder too.</Notice>
       <Form submit={mail.left ? `Send again in ${mail.clock}` : 'Send the email again'} off={mail.left > 0} onSubmit={() => mail.send(mail.email)} extra={<>{to('create', 'Change email')}{to('sign_in', 'Back to sign in')}</>}>
         <p className="muted small">Only the newest link works, and only once. Supabase's free email service sends up to 2 emails an hour.</p>
       </Form>
@@ -82,14 +106,11 @@ function Account({ view, go, enter }: { view: View; go: (v: View) => void; enter
   );
   if (view === 'choose') return (
     <Form key={view} submit="Save and open" onSubmit={async (d, f) => {
-      const password = String(f.get('password'));
-      if (password !== f.get('again')) throw new Error('The two passwords are not the same.');
-      await serverCall('session', 'POST', { action: 'set_password', token, password });
+      await serverCall('session', 'POST', { action: 'set_password', token, password: newPassword(f) });
       enter();
     }} extra={to('forgot', 'Send a new link')}>
-      <p>Your email is confirmed. Choose the password you will sign in with.</p>
-      <Field label="New password" hint={`At least ${MIN_PASSWORD} characters. Other devices are signed out.`}><input name="password" type="password" autoComplete="new-password" required autoFocus minLength={MIN_PASSWORD} maxLength={72} /></Field>
-      <Field label="New password again"><input name="again" type="password" autoComplete="new-password" required maxLength={72} /></Field>
+      {problem ? <Notice tone="warn">{problem}</Notice> : <p>Your email is confirmed. Choose the password you will sign in with.</p>}
+      <NewPassword hint=" Other devices are signed out." autoFocus />
     </Form>
   );
   if (view === 'sign_in') return (
@@ -102,14 +123,12 @@ function Account({ view, go, enter }: { view: View; go: (v: View) => void; enter
       <div className="row"><span className="muted">First time here?</span>{to('create', 'Create your account')}</div>
     </>
   );
+  const creating = view === 'create';
   return (
-    <Form key={view} submit={view === 'create' ? 'Confirm my email' : 'Send the link'} onSubmit={async (d) => {
-      // The same address has to wait. A corrected one does not.
-      if (!mail.left || d.email.toLowerCase() !== mail.email.toLowerCase()) await mail.send(d.email);
-      go('sent');
-    }} extra={to('sign_in', 'Back to sign in')}>
-      <p>{view === 'create' ? 'Use the email that owns this app. We send a link there to confirm that it is yours, and you then choose your password.' : 'We email you a link. Only that link lets you set a new password.'}</p>
+    <Form key={view} submit={creating ? 'Create account' : 'Send the link'} onSubmit={async (d, f) => { await mail.send(d.email, creating ? newPassword(f) : null); go('sent'); }} extra={to('sign_in', 'Back to sign in')}>
+      <p>{creating ? 'Use the email that owns this app. We send a link there to check that it is yours, and then you are in.' : 'We email you a link. Only that link lets you set a new password.'}</p>
       {emailField}
+      {creating && <NewPassword />}
     </Form>
   );
 }

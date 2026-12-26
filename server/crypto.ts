@@ -12,17 +12,17 @@ export function storageKey(): Buffer {
 export const derive = (purpose: string) => createHmac('sha256', env('SUPABASE_SECRET_KEY')).update(purpose).digest();
 
 /** AES-256-GCM. `context` ties the ciphertext to one row, so it cannot be moved to another. */
-export function encrypt(plain: string, context: string) {
+export function encrypt(plain: string, context: string, key = storageKey()) {
   const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', storageKey(), iv).setAAD(Buffer.from(context));
+  const c = createCipheriv('aes-256-gcm', key, iv).setAAD(Buffer.from(context));
   const body = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
   return ['v1', iv.toString('base64'), c.getAuthTag().toString('base64'), body.toString('base64')].join('.');
 }
 
-export function decrypt(sealed: string, context: string) {
+export function decrypt(sealed: string, context: string, key = storageKey()) {
   const [v, iv, tag, body] = sealed.split('.');
   if (v !== 'v1') throw new Error('Unknown secret format');
-  const d = createDecipheriv('aes-256-gcm', storageKey(), Buffer.from(iv, 'base64'), { authTagLength: 16 });
+  const d = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64'), { authTagLength: 16 });
   d.setAAD(Buffer.from(context)).setAuthTag(Buffer.from(tag, 'base64'));
   return Buffer.concat([d.update(Buffer.from(body, 'base64')), d.final()]).toString('utf8');
 }
