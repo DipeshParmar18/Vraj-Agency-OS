@@ -11,6 +11,6 @@ export interface WorkItem { id: string; agent_id: string; client_id: string | nu
 export interface Settings { id: boolean; currency: string; timezone: string; daily_ai_requests: number; daily_claude_requests: number; schedules_enabled: boolean; house_rules: string }
 export interface Conversation { id: string; title: string; created_at: string }
 export interface Message { id: string; conversation_id: string; role: 'user' | 'assistant'; content: string; created_at: string }
-export interface Connection { id: string; provider: 'google' | 'clarity'; label: string; status: 'connected' | 'needs_reconnect'; created_at: string }
+export interface Connection { id: string; client_id: string; provider: 'google' | 'clarity'; label: string; status: 'connected' | 'needs_reconnect'; created_at: string }
 export interface ClientSource { id: string; client_id: string; connection_id: string; source: SourceId; external_name: string; last_synced_at: string | null; last_error: string }
 export interface AuditRow { id: number; at: string; action: string; entity: string; detail: string }

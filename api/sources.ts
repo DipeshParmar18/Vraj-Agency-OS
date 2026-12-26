@@ -32,6 +32,7 @@ export const POST = handle(async (request) => {
       return json({ accounts: await listAccounts(b.source, await accessToken(db, b.connection_id)) });
     case 'link': {
       if (b.source !== 'gsc' && !/^\d+$/.test(b.external_id)) throw new HttpError(400, 'That account ID is not valid.');
+      if (!must(await db.from('connections').select('id').match({ id: b.connection_id, client_id: b.client_id })).length) throw new HttpError(400, 'That Google account is not connected to this client.');
       const { action: _, ...row } = b;
       await clearOld(b.client_id, b.source);
       const s = must(await db.from('client_sources').insert(row).select('id').single());
@@ -40,7 +41,7 @@ export const POST = handle(async (request) => {
     case 'link_clarity': {
       storageKey();
       await clearOld(b.client_id, 'clarity');
-      const c = must(await db.from('connections').insert({ provider: 'clarity', label: b.name }).select('id').single());
+      const c = must(await db.from('connections').insert({ client_id: b.client_id, provider: 'clarity', label: b.name }).select('id').single());
       must(await db.from('connection_secrets').insert({ connection_id: c.id, ciphertext: encrypt(b.token, c.id) }).select('connection_id'));
       const s = must(await db.from('client_sources').insert({ client_id: b.client_id, connection_id: c.id, source: 'clarity', external_name: b.name }).select('id').single());
       return json(await sync(s.id));
@@ -53,9 +54,11 @@ export const POST = handle(async (request) => {
       return json({ ok: true });
     }
     case 'disconnect': {
-      const c = must(await db.from('connections').select('provider').eq('id', b.connection_id).single());
-      if (c.provider === 'google') {
-        // Ask Google to cancel the token too. The local copy is deleted either way.
+      const c = must(await db.from('connections').select('provider, label').eq('id', b.connection_id).single());
+      const same = must(await db.from('connections').select('id').match({ provider: c.provider, label: c.label }));
+      if (c.provider === 'google' && same.length === 1) {
+        // Ask Google to cancel the access too. The local copy is deleted either way.
+        // Google cancels it for the whole account, so not while another client uses the same account.
         await readSecret(db, b.connection_id)
           .then((token) => fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token }), signal: AbortSignal.timeout(10_000) }))
           .catch(() => console.error('Google revoke failed'));

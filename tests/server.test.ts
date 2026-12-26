@@ -218,7 +218,7 @@ describe('access to the server', () => {
 
     for (const k of ['ENCRYPTION_KEY', 'CRON_SECRET', 'GEMINI_API_KEY']) vi.stubEnv(k, ''); // none of these are needed to open the app
     expect(await open((await signIn('me@x.com', 'another long password')).cookie)).toBe(true);
-    expect((await (await import('../api/google-start.js')).POST(post({}, (await signIn('me@x.com', 'another long password')).cookie.split(';')[0]))).status).toBe(503);
+    expect((await (await import('../api/google-start.js')).POST(post({ client_id: '00000000-0000-4000-8000-000000000001' }, (await signIn('me@x.com', 'another long password')).cookie.split(';')[0]))).status).toBe(503);
     vi.stubEnv('SUPABASE_SECRET_KEY', '');
     expect(await (await GET(new Request('https://app.test/'))).json()).toEqual({ signed_in: false, missing: ['SUPABASE_SECRET_KEY'], ai: false });
     vi.unstubAllEnvs();
@@ -407,8 +407,10 @@ describe('agents', () => {
     expect([res.status, (await res.json()).error]).toEqual([409, 'Spider-Man is switched off. Turn it on in AI team.']);
   });
 
-  it('connects Google once per sign-in, stores the token encrypted, and syncs', async () => {
-    const start = await (await import('../api/google-start.js')).POST(post({}));
+  it('connects Google to one client, once per sign-in, stores the token encrypted, and syncs', async () => {
+    const begin = async (body: object) => (await import('../api/google-start.js')).POST(post(body));
+    expect((await begin({})).status).toBe(400);
+    const start = await begin({ client_id: clientId });
     const cookie = start.headers.get('set-cookie')!.split(';')[0];
     expect(start.headers.get('set-cookie')).toMatch(/HttpOnly; Secure; SameSite=Lax/);
     const state = new URL((await start.json()).url).searchParams.get('state')!;
@@ -420,7 +422,7 @@ describe('agents', () => {
       throw new Error(url);
     };
     expect((await back('google_state=wrong')).headers.get('location')).toContain('google=expired');
-    expect((await back(cookie)).headers.get('location')).toContain('google=connected');
+    expect((await back(cookie)).headers.get('location')).toBe(`https://app.test/clients/${clientId}/integrations?google=connected`);
     expect((await back(cookie)).headers.get('location')).toContain('google=expired');
     const [secret] = await as(pg, server, 'select * from connection_secrets');
     expect(secret.ciphertext).not.toContain('super-secret');
@@ -429,6 +431,27 @@ describe('agents', () => {
     const linked = await POST(post({ action: 'link', client_id: clientId, connection_id: secret.connection_id, source: 'gsc', external_id: 'sc-domain:acme.test', external_name: 'acme.test' }));
     expect(await linked.json()).toEqual({ ok: true });
     expect(await as(pg, server, "select value from metric_daily where metric = 'clicks'")).toEqual([{ value: '7' }]);
+
+    // Another client cannot use this connection, and has its own even with the same Google account.
+    const [other] = await as(pg, server, "insert into clients (name) values ('Other') returning id");
+    const link = (connection_id: string) => POST(post({ action: 'link', client_id: other.id, connection_id, source: 'gsc', external_id: 'sc-domain:other.test', external_name: 'other.test' }));
+    expect((await link(secret.connection_id)).status).toBe(400);
+    const again = await begin({ client_id: other.id });
+    const next = new URL((await again.json()).url).searchParams.get('state')!;
+    await GET(new Request(`https://app.test/api/google-callback?code=abc&state=${next}`, { headers: { cookie: again.headers.get('set-cookie')!.split(';')[0] } }));
+    const [own] = await as(pg, server, 'select id from connections where client_id = $1', [other.id]);
+    expect(own.id).not.toBe(secret.connection_id);
+    expect(await (await link(own.id)).json()).toEqual({ ok: true });
+    expect(new URL((await (await begin({ client_id: other.id, connection_id: own.id })).json()).url).searchParams.get('login_hint')).toBe('me@x.com');
+
+    // Google cancels access for the whole account, so only the last client to leave asks for that.
+    const calls: string[] = [], pull = google;
+    google = (url) => { calls.push(url); return {}; };
+    await POST(post({ action: 'disconnect', connection_id: own.id }));
+    expect(calls).toEqual([]);
+    expect(await as(pg, server, 'select client_id from client_sources')).toEqual([{ client_id: clientId }]);
+    google = pull;
+    await as(pg, server, 'delete from clients where id = $1', [other.id]);
 
     google = () => new Response('{"error":"invalid_grant"}', { status: 400 });
     const [src] = await as(pg, server, 'select id from client_sources');

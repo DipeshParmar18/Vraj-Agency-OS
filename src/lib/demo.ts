@@ -67,16 +67,16 @@ for (let d = 62; d >= 1; d--) {
   put(C.dental, 'gsc', 'clicks', Math.round(wave(d, 39, 0.05, 6))); put(C.dental, 'gsc', 'impressions', Math.round(wave(d, 1700, 0.1, 6))); put(C.dental, 'gsc', 'position', 11 + Math.sin(d / 6));
 }
 
-const google = id();
+const google = { [C.solar]: id(), [C.dental]: id() };
 const tables: Record<string, Record<string, any>[]> = {
   clients, goals, tasks, leads, work_items: work, agent_jobs: jobs, metric_daily: metrics as never,
   settings: [{ id: true, currency: 'INR', timezone: 'Asia/Kolkata', daily_ai_requests: 450, daily_claude_requests: 0, schedules_enabled: true, house_rules: '' }],
   agent_settings: AGENTS.map((a) => ({ agent_id: a.id, enabled: true, instructions: '', name: '', avatar: '', ai: 'gemini', schedule: a.id === 'jarvis' || a.id === 'sales' ? 'daily' : a.id === 'meta_ads' || a.id === 'web' ? 'off' : 'weekly' })),
   agent_skills: [{ id: id(), agent_id: 'google_ads', title: 'Sample: negative keyword checklist', content: '1. Look at the last 30 days of search terms.\n2. List every term with spend and no conversions.\n3. Suggest phrase match unless one exact search is the problem.\n4. Never block a term that contains the client\'s brand name.', enabled: true, created_at: ago(50) }],
   conversations: [], messages: [], audit_log: [],
-  connections: [{ id: google, provider: 'google', label: 'sample@example.com', status: 'connected', created_at: ago(900) }],
+  connections: ([[C.solar, 'solar@example.com'], [C.dental, 'dental@example.org']] as const).map(([client_id, label]) => ({ id: google[client_id], client_id, provider: 'google', label, status: 'connected', created_at: ago(900) })),
   client_sources: ([['google_ads', C.solar], ['gsc', C.solar], ['ga4', C.solar], ['google_ads', C.dental], ['gsc', C.dental]] as const)
-    .map(([source, client_id]) => ({ id: id(), client_id, connection_id: google, source, external_name: 'Sample account', last_synced_at: ago(2), last_error: '' })),
+    .map(([source, client_id]) => ({ id: id(), client_id, connection_id: google[client_id], source, external_name: 'Sample account', last_synced_at: ago(2), last_error: '' })),
 };
 
 const matches = (row: Record<string, unknown>, eq: Record<string, unknown> = {}) => Object.entries(eq).every(([k, v]) => row[k] === v);

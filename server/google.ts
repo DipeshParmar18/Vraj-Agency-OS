@@ -34,7 +34,7 @@ export async function accessToken(db: SupabaseClient, connectionId: string) {
   if (ok && body.access_token) return body.access_token;
   if (body.error === 'invalid_grant') {
     must(await db.from('connections').update({ status: 'needs_reconnect' }).eq('id', connectionId).select());
-    throw new HttpError(409, 'Google access has expired. Reconnect the Google account in Integrations.');
+    throw new HttpError(409, 'Google access has expired. Reconnect the Google account in this client\'s Integrations.');
   }
   throw new HttpError(502, `Google sign-in failed (${body.error ?? 'unknown error'}).`);
 }

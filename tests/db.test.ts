@@ -11,7 +11,7 @@ beforeAll(async () => {
   pg = await createDb();
   tables = (await pg.query<{ tablename: string }>("select tablename from pg_tables where schemaname = 'public'")).rows.map((r) => r.tablename);
   await as(pg, server, "insert into clients (name) values ('Test client')");
-  await as(pg, server, "insert into connections (id, provider) values ('00000000-0000-4000-8000-0000000000aa', 'google')");
+  await as(pg, server, "insert into connections (id, client_id, provider) select '00000000-0000-4000-8000-0000000000aa', id, 'google' from clients");
   await as(pg, server, "insert into connection_secrets values ('00000000-0000-4000-8000-0000000000aa', 'sealed')");
 });
 
@@ -32,6 +32,18 @@ describe('who can read and write', () => {
   it('keeps the activity log unchangeable', async () => {
     expect((await as(pg, server, "select detail from audit_log where entity = 'clients'"))[0].detail).toContain('Test client');
     await expect(as(pg, server, 'delete from audit_log')).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('integrations', () => {
+  it('keeps every connection with its own client', async () => {
+    const [other] = await as(pg, server, "insert into clients (name) values ('Other client') returning id");
+    const link = (client: string) => as(pg, server, "insert into client_sources (client_id, connection_id, source) values ($1, '00000000-0000-4000-8000-0000000000aa', 'gsc')", [client]);
+    await expect(link(other.id)).rejects.toThrow(/own_connection/);
+    const [mine] = await as(pg, server, "select id from clients where name = 'Test client'");
+    await link(mine.id);
+    await as(pg, server, 'delete from clients where id = $1', [mine.id]);
+    for (const t of ['connections', 'connection_secrets', 'client_sources']) expect(await as(pg, server, `select * from ${t}`), t).toEqual([]);
   });
 });
 
