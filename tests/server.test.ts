@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clientHealth } from '../shared/health.js';
 import { compare, daysAgo } from '../shared/metrics.js';
+import { env } from '../server/env.js';
+import { assertPublicKey, PUBLIC_SUPABASE } from '../server/supabase-env.js';
 import { decrypt, encrypt } from '../server/crypto.js';
 import { clarityTotals } from '../server/clarity.js';
 import { assertAllowedUrl, isPublicIp, summarizeHtml } from '../server/web-page.js';
@@ -34,7 +36,7 @@ const use = (name: string, input: object) => () => sse([{ type: 'tool_use', id: 
 beforeAll(async () => {
   pg = await createDb();
   Object.assign(process.env, {
-    VITE_SUPABASE_URL: 'https://db.test', VITE_SUPABASE_PUBLISHABLE_KEY: 'public', SUPABASE_SECRET_KEY: SECRET_KEY, ANTHROPIC_API_KEY: 'k',
+    SUPABASE_URL: 'https://db.test', SUPABASE_PUBLISHABLE_KEY: 'public', SUPABASE_SECRET_KEY: SECRET_KEY, ANTHROPIC_API_KEY: 'k',
     APP_URL: 'https://app.test', CRON_SECRET: 'cron-secret', ENCRYPTION_KEY: randomBytes(32).toString('base64'), GOOGLE_CLIENT_ID: 'gid', GOOGLE_CLIENT_SECRET: 'gsecret',
   });
   vi.stubGlobal('fetch', async (input: any, init?: any) => {
@@ -201,5 +203,20 @@ describe('agents', () => {
     expect(await res.json()).toEqual({ synced: 1, queued: 1 });
     await settle();
     expect((await as(pg, server, "select result from agent_jobs where agent_id = 'jarvis'"))[0].result).toBe('All quiet today.');
+  });
+});
+
+describe('Supabase settings', () => {
+  it('accepts the names Vercel sets, and prefers the VITE_ names', () => {
+    expect(env(...PUBLIC_SUPABASE.url)).toBe('https://db.test');
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://own.test');
+    expect(env(...PUBLIC_SUPABASE.url)).toBe('https://own.test');
+    vi.unstubAllEnvs();
+  });
+  it('refuses to put a secret key in the browser', () => {
+    const jwt = (role: string) => `h.${Buffer.from(JSON.stringify({ role })).toString('base64url')}.s`;
+    expect(() => assertPublicKey('sb_secret_abc')).toThrow(/secret key/);
+    expect(() => assertPublicKey(jwt('service_role'))).toThrow(/secret key/);
+    for (const ok of ['', 'sb_publishable_abc', jwt('anon')]) expect(assertPublicKey(ok)).toBe(ok);
   });
 });

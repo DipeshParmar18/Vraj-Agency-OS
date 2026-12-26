@@ -43,14 +43,16 @@ Create a **private** repository and upload everything in this folder except `nod
 
 | Name | Value |
 |---|---|
-| `VITE_SUPABASE_URL` | Supabase project URL |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key |
+| `SUPABASE_URL` | Supabase project URL |
+| `SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key |
 | `SUPABASE_SECRET_KEY` | Supabase secret key. Mark as sensitive |
 | `ANTHROPIC_API_KEY` | From the Claude Console, under API keys. Mark as sensitive |
 | `APP_URL` | Your live address, such as `https://your-app.vercel.app`, with no slash at the end |
 | `ENCRYPTION_KEY` | Output of `openssl rand -base64 32`. Mark as sensitive |
 | `CRON_SECRET` | Output of the same command, run again. Mark as sensitive |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From step 4 |
+
+If you connect Supabase through Vercel's **Storage** tab, the three `SUPABASE_` values are added for you.
 
 3. In Supabase, open **Authentication, URL Configuration** and set **Site URL** to the same address as `APP_URL`. Password reset links need it.
 4. Sign in to your app, open **Settings** and turn on **two-factor sign-in**.
@@ -112,4 +114,4 @@ All colors are at the top of `src/styles.css`, once for light and once for dark.
 | `supabase` | Database schema and security rules |
 | `tests` | `npm test` runs the real schema and server code on an in-memory Postgres |
 
-To change what an agent knows, edit its `playbook` in `shared/agents.ts`. Run `npm test` before you deploy.
+To change what an agent knows, edit its `playbook` in `shared/agents.ts`. Run `npm test` before you deploy. Vercel deploys every change to `main`. Branches that start with `claude/` are not deployed (see `git` in `vercel.json`).

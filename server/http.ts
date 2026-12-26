@@ -1,18 +1,19 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { env, HttpError } from './env.js';
+import { PUBLIC_SUPABASE } from './supabase-env.js';
 
 const noSession = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 
 /** Full database access. Server only. */
 export function adminDb(): SupabaseClient {
-  return createClient(env('VITE_SUPABASE_URL'), env('SUPABASE_SECRET_KEY'), noSession);
+  return createClient(env(...PUBLIC_SUPABASE.url), env('SUPABASE_SECRET_KEY'), noSession);
 }
 
 /** Returns the signed-in owner, or refuses. Checks the session, the role and two-factor. */
 export async function requireOwner(request: Request): Promise<{ userId: string }> {
   const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
   if (!token) throw new HttpError(401, 'Please sign in.');
-  const db = createClient(env('VITE_SUPABASE_URL'), env('VITE_SUPABASE_PUBLISHABLE_KEY'), {
+  const db = createClient(env(...PUBLIC_SUPABASE.url), env(...PUBLIC_SUPABASE.key), {
     ...noSession, global: { headers: { Authorization: `Bearer ${token}` } },
   });
   const [{ data: user, error }, { data: owner, error: roleError }] = await Promise.all([
