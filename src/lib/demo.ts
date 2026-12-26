@@ -70,8 +70,8 @@ for (let d = 62; d >= 1; d--) {
 const google = id();
 const tables: Record<string, Record<string, any>[]> = {
   clients, goals, tasks, leads, work_items: work, agent_jobs: jobs, metric_daily: metrics as never,
-  settings: [{ id: true, currency: 'INR', timezone: 'Asia/Kolkata', daily_ai_requests: 450, jarvis_claude_requests: 0, schedules_enabled: true, house_rules: '' }],
-  agent_settings: AGENTS.map((a) => ({ agent_id: a.id, enabled: true, instructions: '', name: '', avatar: '', schedule: a.id === 'jarvis' || a.id === 'sales' ? 'daily' : a.id === 'meta_ads' || a.id === 'web' ? 'off' : 'weekly' })),
+  settings: [{ id: true, currency: 'INR', timezone: 'Asia/Kolkata', daily_ai_requests: 450, daily_claude_requests: 0, schedules_enabled: true, house_rules: '' }],
+  agent_settings: AGENTS.map((a) => ({ agent_id: a.id, enabled: true, instructions: '', name: '', avatar: '', ai: 'gemini', schedule: a.id === 'jarvis' || a.id === 'sales' ? 'daily' : a.id === 'meta_ads' || a.id === 'web' ? 'off' : 'weekly' })),
   agent_skills: [{ id: id(), agent_id: 'google_ads', title: 'Sample: negative keyword checklist', content: '1. Look at the last 30 days of search terms.\n2. List every term with spend and no conversions.\n3. Suggest phrase match unless one exact search is the problem.\n4. Never block a term that contains the client\'s brand name.', enabled: true, created_at: ago(50) }],
   conversations: [], messages: [], audit_log: [],
   connections: [{ id: google, provider: 'google', label: 'sample@example.com', status: 'connected', created_at: ago(900) }],

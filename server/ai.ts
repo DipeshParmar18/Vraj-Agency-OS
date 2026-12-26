@@ -76,6 +76,8 @@ export interface RunOptions {
   messages: ChatMessage[];
   tools: Tool[];
   maxTurns: number;
+  /** How hard Claude thinks. Gemini ignores it. */
+  effort?: 'low' | 'medium';
   timeoutMs: number;
   signal?: AbortSignal;
   onText?: (text: string) => void;

@@ -1,25 +1,27 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Runner } from './ai.js';
+import { runAgent, type Runner } from './ai.js';
 import { env, hasEnv, HttpError } from './env.js';
 import { must } from './http.js';
 
-// Claude is billed by use. It answers only Jarvis chats, only when the owner has
-// allowed some requests a day in Settings, and only when a key has been added.
+// Claude is billed by use. An agent uses it only when the owner has picked Claude for it,
+// allowed some requests a day in Settings, and added a key.
 const MODEL = 'claude-opus-5-6';
 
 async function requestsLeft(db: SupabaseClient): Promise<number> {
-  const allowed = Number(must(await db.from('settings').select('jarvis_claude_requests').single()).jarvis_claude_requests);
+  const allowed = Number(must(await db.from('settings').select('daily_claude_requests').single()).daily_claude_requests);
   if (!allowed) return 0;
   const used = await db.rpc('ai_requests_today', { claude: true });
   if (used.error) throw new Error(used.error.message);
   return allowed - Number(used.data);
 }
 
-/** Returns Claude for this chat, or null when Jarvis should use the free AI. */
-export async function claudeForJarvis(db: SupabaseClient): Promise<Runner | null> {
-  return hasEnv('ANTHROPIC_API_KEY') && (await requestsLeft(db)) > 0 ? runClaude : null;
+/** The AI an agent uses now. Without a key, or after the daily number, that is always the free one. */
+export async function aiFor(db: SupabaseClient, agentId: string): Promise<Runner> {
+  if (!hasEnv('ANTHROPIC_API_KEY')) return runAgent;
+  const { ai } = must(await db.from('agent_settings').select('ai').eq('agent_id', agentId).single());
+  return ai === 'claude' && (await requestsLeft(db)) > 0 ? runClaude : runAgent;
 }
 
 const runClaude: Runner = async (o) => {
@@ -28,13 +30,13 @@ const runClaude: Runner = async (o) => {
   const runner = client.beta.messages.toolRunner({
     model: MODEL,
     max_tokens: 16_000,
-    max_iterations: Math.min(o.maxTurns, await requestsLeft(o.db)),
+    max_iterations: o.maxTurns,
     stream: true,
     thread: false, // fallbacks need the full conversation on every request
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
     cache_control: { type: 'ephemeral' },
-    output_config: { effort: 'low' },
+    output_config: { effort: o.effort ?? 'medium' },
     system: o.system,
     tools: o.tools.map((t) => betaZodTool(t as Parameters<typeof betaZodTool>[0])),
     messages: o.messages,
@@ -53,7 +55,10 @@ const runClaude: Runner = async (o) => {
         input_tokens: m.usage.input_tokens + (m.usage.cache_read_input_tokens ?? 0) + (m.usage.cache_creation_input_tokens ?? 0),
       }).select('id'));
       for (const b of m.content) if (b.type === 'tool_use') o.onTool?.(b.name);
-      if (stop === 'tool_use' && text) o.onText?.('\n\n');
+      if (stop === 'tool_use') {
+        if (text) o.onText?.('\n\n');
+        if ((await requestsLeft(o.db)) <= 0) throw new HttpError(429, 'The team reached its Claude limit for today. Try again to continue on the free AI.');
+      }
     }
   } catch (e) {
     if (e instanceof HttpError) throw e;
@@ -64,7 +69,6 @@ const runClaude: Runner = async (o) => {
     throw e;
   }
   if (stop === 'refusal') throw new HttpError(422, 'Claude declined this request. Try asking in a different way.');
-  if (stop === 'tool_use') throw new HttpError(429, 'Jarvis reached the Claude limit for today. Ask again to continue on the free AI.');
-  if (stop !== 'end_turn') throw new HttpError(500, 'Jarvis stopped before finishing. Try a smaller request.');
+  if (stop !== 'end_turn') throw new HttpError(500, 'The agent stopped before finishing. Try a smaller request.');
   return text;
 };

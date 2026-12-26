@@ -1,6 +1,6 @@
 # Vraj Digital Marketing Ai Agency
 
-An operating system for a digital marketing agency run by an AI team. React and TypeScript, Supabase for data, Google's free Gemini API for the agents, and Netlify for hosting. Everything it needs has a free plan.
+An operating system for a digital marketing agency run by an AI team. React and TypeScript, Supabase for data, Google's free Gemini API for the agents (Claude is optional and paid), and Netlify for hosting. Everything it needs has a free plan.
 
 You talk to **Jarvis**. Jarvis knows every client, answers from real figures, and gives work to seven specialists. Their drafts wait in **Approvals** until you decide.
 
@@ -33,7 +33,7 @@ You need free accounts with GitHub, Supabase, Netlify and Google.
 ### 1. Supabase
 
 1. Create a project on the free plan. The Mumbai region is closest to India.
-2. Open **SQL Editor**. Run all of `supabase/migrations/0001_init.sql` once, then all of `supabase/migrations/0002_free_single_password.sql` once.
+2. Open **SQL Editor**. Run each file in `supabase/migrations` once, in number order.
 3. Open **Settings, API Keys** and keep the page open for step 3. You need the project URL and the **secret** key.
 
 You do not create any users. The app has one access password instead.
@@ -98,7 +98,13 @@ Each agent can use up to 60,000 characters of skills at once. Turn a skill off t
 | Supabase | 500 MB of data | Saving stops. A project with no activity for a week is paused; the daily run prevents that |
 | Gemini | About 500 requests a day | The AI team waits until the next day |
 
-**Claude for Jarvis is the one paid option, and it is off.** To use it, add `ANTHROPIC_API_KEY` to your hosting settings and set a number of requests a day in **Settings**. After that many requests, Jarvis goes back to the free AI. Set a spend limit in the Claude Console as well. The other agents never use Claude.
+**Claude is the one paid option, and it is off.** The Claude API charges for each use, and a Claude subscription does not cover it. To use it:
+
+1. Add `ANTHROPIC_API_KEY` to your hosting settings and deploy again. Set a spend limit in the Claude Console as well.
+2. In **Settings**, set how many Claude requests a day the whole team may use.
+3. In **AI team, Set up**, choose Claude for each agent that should use it.
+
+After that many requests, those agents use Gemini until the next day.
 
 ## What agents can and cannot do
 

@@ -25,12 +25,13 @@ export function Team() {
   const [edit, setEdit] = useState<Agent | null>(null);
   const [teach, setTeach] = useState<Agent | null>(null);
   const limit = Number(settings.data?.[0]?.daily_ai_requests ?? 0), spent = Number(used.data ?? 0);
+  const claudeOn = Number(settings.data?.[0]?.daily_claude_requests ?? 0) > 0;
   if (error) return <Notice tone="bad">{error}</Notice>;
   if (!data) return <Loading />;
   const of = (id: string) => data.find((s) => s.agent_id === id);
   return (
     <>
-      <Head title="AI team" actions={used.data != null && <div style={{ width: 280 }} className="stack"><div className="row between small"><span className="muted">AI requests today</span><b className="num">{spent} of {limit}</b></div><div className="bar"><i className={spent >= limit ? 'bad' : spent > limit * 0.8 ? 'warn' : 'good'} style={{ width: `${limit ? Math.min(100, (spent / limit) * 100) : 100}%` }} /></div></div>}>
+      <Head title="AI team" actions={used.data != null && <div style={{ width: 280 }} className="stack"><div className="row between small"><span className="muted">Free AI requests today</span><b className="num">{spent} of {limit}</b></div><div className="bar"><i className={spent >= limit ? 'bad' : spent > limit * 0.8 ? 'warn' : 'good'} style={{ width: `${limit ? Math.min(100, (spent / limit) * 100) : 100}%` }} /></div></div>}>
         Each agent has one job. They draft, and nothing goes live without you.
       </Head>
       <div className="grid">{AGENTS.map((a) => {
@@ -42,20 +43,20 @@ export function Team() {
             <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}><AgentIcon id={a.id} large />
               <div style={{ flex: 1, minWidth: 0 }}><h2>{agentName(a.id)}</h2><b className="small">{a.service}</b><p className="muted small">{a.role}</p></div>
               {working && <Tag tone="info">Working</Tag>}</div>
-            <div className="row between"><span className="small muted">{schedule}</span><button className="btn plain" onClick={() => setTeach(a)}><BookOpen size={15} aria-hidden />{on ? `Skills (${on})` : 'Add skills'}</button></div>
+            <div className="row between"><span className="small muted">{schedule}{claudeOn && s?.ai === 'claude' && ', on Claude'}</span><button className="btn plain" onClick={() => setTeach(a)}><BookOpen size={15} aria-hidden />{on ? `Skills (${on})` : 'Add skills'}</button></div>
             <div className="row"><button className="btn" style={{ flex: 1 }} onClick={() => setEdit(a)} aria-label={`Set up ${agentName(a.id)}`}>Set up</button><button className="btn" style={{ flex: 1 }} disabled={!s?.enabled} onClick={() => setRun(a.id)} aria-label={`Run ${agentName(a.id)}`}><Play size={15} aria-hidden />Run</button></div>
           </article>
         );
       })}</div>
       <Panel title="Recent runs">{!jobs.data ? <Loading /> : !jobs.data.length ? <Empty title="No runs yet." /> : <div className="list">{jobs.data.map((j) => <div key={j.id} style={{ alignItems: 'flex-start' }}><AgentIcon id={j.agent_id} /><div className="grow"><b>{agentName(j.agent_id)}, {nameOf(j.client_id)}</b><span className="muted small">{when(j.created_at)}</span>{(j.error || (j.result && j.agent_id !== 'jarvis')) && <p className="small" style={{ marginTop: 4 }}>{j.error || j.result}</p>}</div><JobTag job={j} /></div>)}</div>}</Panel>
       {run && <RunAgentForm agentId={run} onClose={() => setRun(null)} />}
-      {edit && of(edit.id) && <SetUp agent={edit} setting={of(edit.id)!} onClose={() => setEdit(null)} />}
+      {edit && of(edit.id) && <SetUp agent={edit} setting={of(edit.id)!} claudeOn={claudeOn} onClose={() => setEdit(null)} />}
       {teach && <Skills agent={teach} skills={skills.data?.filter((k) => k.agent_id === teach.id)} error={skills.error} onClose={() => setTeach(null)} />}
     </>
   );
 }
 
-function SetUp({ agent, setting, onClose }: { agent: Agent; setting: AgentSetting; onClose: () => void }) {
+function SetUp({ agent, setting, claudeOn, onClose }: { agent: Agent; setting: AgentSetting; claudeOn: boolean; onClose: () => void }) {
   const [avatar, setAvatar] = useState(setting.avatar);
   const pick = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -65,7 +66,7 @@ function SetUp({ agent, setting, onClose }: { agent: Agent; setting: AgentSettin
   return (
     <Modal title={`Set up ${setting.name || agent.name}`} onClose={onClose}>
       <Form submit="Save" onSubmit={async (d) => {
-        await store.update('agent_settings', { agent_id: agent.id }, { name: d.name === agent.name ? '' : d.name, avatar, enabled: d.enabled === 'on', schedule: d.schedule, instructions: d.instructions });
+        await store.update('agent_settings', { agent_id: agent.id }, { name: d.name === agent.name ? '' : d.name, avatar, enabled: d.enabled === 'on', schedule: d.schedule, ai: d.ai, instructions: d.instructions });
         refresh('agent_settings'); toast('Saved'); onClose();
       }}>
         <div className="row">
@@ -76,6 +77,7 @@ function SetUp({ agent, setting, onClose }: { agent: Agent; setting: AgentSettin
         <Field label="Name" hint={`Leave empty to use ${agent.name}.`}><input name="name" maxLength={40} defaultValue={setting.name} placeholder={agent.name} /></Field>
         <label className="check"><input type="checkbox" name="enabled" defaultChecked={setting.enabled} />This agent can work</label>
         <Field label="Schedule" hint={agent.perClient ? 'Runs once for each active client that has this service.' : undefined}><select name="schedule" defaultValue={setting.schedule}><option value="off">Only when asked</option><option value="daily">Every day</option><option value="weekly">Every {DAYS[agent.weekday]}</option></select></Field>
+        <Field label="AI" hint={claudeOn ? 'Claude charges for each request. After the daily number in Settings, this agent uses Gemini.' : 'Claude is off for the whole team. To turn it on, add your Claude key and a daily number in Settings. Until then this agent uses Gemini.'}><select name="ai" defaultValue={setting.ai}><option value="gemini">Gemini, free</option><option value="claude">Claude, paid</option></select></Field>
         <Field label="Your instructions"><textarea name="instructions" rows={5} maxLength={6000} defaultValue={setting.instructions} placeholder="How should this agent work for you?" /></Field>
       </Form>
     </Modal>

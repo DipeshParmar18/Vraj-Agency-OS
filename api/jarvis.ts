@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { agentById } from '../shared/agents.js';
 import { assertDailyLimit, runAgent, type ChatMessage } from '../server/ai.js';
-import { claudeForJarvis } from '../server/claude.js';
+import { aiFor } from '../server/claude.js';
 import { HttpError } from '../server/env.js';
 import { adminDb, handle, must, requireOwner } from '../server/http.js';
 import { systemPrompt } from '../server/prompts.js';
@@ -23,8 +23,8 @@ export const POST = handle(async (request) => {
     .eq('role', 'user').gte('created_at', new Date(Date.now() - 3_600_000).toISOString());
   if (error) throw new Error(error.message);
   if ((count ?? 0) >= MESSAGES_PER_HOUR) throw new HttpError(429, 'That is a lot of messages in one hour. Please wait a little.');
-  const claude = await claudeForJarvis(db);
-  if (!claude) await assertDailyLimit(db);
+  const run = await aiFor(db, 'jarvis');
+  if (run === runAgent) await assertDailyLimit(db);
 
   let id = parsed.data.conversation_id;
   if (id) {
@@ -47,8 +47,8 @@ export const POST = handle(async (request) => {
       let reply = '';
       send({ type: 'start', conversation_id: id });
       try {
-        await (claude ?? runAgent)({
-          db, agentId: 'jarvis', system, signal: abort.signal, maxTurns: 14, timeoutMs: 50_000, // Netlify stops a reply after 60 seconds
+        await run({
+          db, agentId: 'jarvis', system, signal: abort.signal, effort: 'low', maxTurns: 14, timeoutMs: 50_000, // Netlify stops a reply after 60 seconds
           tools: jarvisTools({ db, agentId: 'jarvis', client: null }, async (agent_id, client_id, instruction) => {
             const job = await enqueue(db, { agent_id, client_id, instruction, trigger: 'jarvis' });
             await kickWorker();

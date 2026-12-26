@@ -52,7 +52,7 @@ describe('agents', () => {
   it('counts free and paid requests apart, and keeps Claude off by default', async () => {
     await as(pg, server, "insert into ai_usage (agent_id, model, input_tokens, output_tokens) values ('seo', 'gemini-x', 1, 1), ('jarvis', 'claude-x', 1, 1), ('seo', 'gemini-x', 1, 1)");
     expect((await as(pg, server, 'select ai_requests_today() as free, ai_requests_today(true) as paid'))[0]).toMatchObject({ free: 2, paid: 1 });
-    expect((await as(pg, server, 'select jarvis_claude_requests as n from settings'))[0].n).toBe(0);
+    expect((await as(pg, server, 'select daily_claude_requests as n from settings'))[0].n).toBe(0);
   });
 });
 

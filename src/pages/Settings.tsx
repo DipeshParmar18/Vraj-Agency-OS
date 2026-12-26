@@ -18,21 +18,21 @@ export function Settings() {
         <Panel title="Agency"><div className="pad">
           <Form submit="Save settings" onSubmit={async (d) => {
             try { new Intl.DateTimeFormat('en', { timeZone: d.timezone }); } catch { throw new Error('That time zone is not valid. Example: Asia/Kolkata'); }
-            await store.update('settings', { id: true }, { currency: d.currency.toUpperCase(), timezone: d.timezone, daily_ai_requests: Number(d.requests), jarvis_claude_requests: Number(d.claude), schedules_enabled: d.schedules === 'on', house_rules: d.house_rules, updated_at: new Date().toISOString() });
+            await store.update('settings', { id: true }, { currency: d.currency.toUpperCase(), timezone: d.timezone, daily_ai_requests: Number(d.requests), daily_claude_requests: Number(d.claude), schedules_enabled: d.schedules === 'on', house_rules: d.house_rules, updated_at: new Date().toISOString() });
             refresh('settings'); toast('Settings saved');
           }}>
             <div className="two">
               <Field label="Currency"><input name="currency" required pattern="[A-Za-z]{3}" maxLength={3} defaultValue={s.currency} /></Field>
               <Field label="Time zone"><input name="timezone" required defaultValue={s.timezone} /></Field>
-              <Field label="AI requests a day" hint="The free AI stops here. Google's free plan has allowed about 500."><input name="requests" type="number" min={0} max={100000} step={1} required defaultValue={s.daily_ai_requests} /></Field>
-              <Field label="Paid: Claude requests a day for Jarvis" hint="0 keeps Jarvis free. Claude charges for each request and needs ANTHROPIC_API_KEY in your hosting settings. After this many, Jarvis goes back to the free AI."><input name="claude" type="number" min={0} max={1000} step={1} required defaultValue={s.jarvis_claude_requests} /></Field>
+              <Field label="Free Gemini requests a day" hint="Gemini stops here. Google's free plan has allowed about 500."><input name="requests" type="number" min={0} max={100000} step={1} required defaultValue={s.daily_ai_requests} /></Field>
+              <Field label="Paid Claude requests a day" hint="For the whole team. 0 keeps Claude off. Claude charges for each request and needs ANTHROPIC_API_KEY in your hosting settings. After this many, agents use Gemini."><input name="claude" type="number" min={0} max={1000} step={1} required defaultValue={s.daily_claude_requests} /></Field>
             </div>
             <label className="check"><input type="checkbox" name="schedules" defaultChecked={s.schedules_enabled} />Let agents run on their schedules</label>
             <Field label="Rules for every agent"><textarea name="house_rules" rows={6} maxLength={6000} defaultValue={s.house_rules} placeholder="For example: always write in Indian English. Never offer discounts." /></Field>
           </Form>
         </div></Panel>
         <Panel title="Free AI and privacy"><div className="pad stack">
-          <Notice tone="warn">The AI runs on Google's free plan. Google may use what the AI reads and writes to improve its products, and people at Google may review it.</Notice>
+          <Notice tone="warn">Gemini runs on Google's free plan. Google may use what Gemini reads and writes to improve its products, and people at Google may review it.</Notice>
           <p className="muted">Keep passwords, bank details and private client information out of briefs, notes and chats. Lead email addresses and phone numbers are not sent when the Sales agent reviews your leads.</p>
         </div></Panel>
       </div>

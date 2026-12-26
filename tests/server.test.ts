@@ -226,23 +226,34 @@ describe('agents', () => {
     expect(await as(pg, server, "select id from agent_jobs where trigger = 'jarvis' and status = 'done'")).toHaveLength(1);
   });
 
-  it('uses Claude only for Jarvis, only when allowed, and only up to the limit', async () => {
+  it('uses Claude only for the agents picked, only when allowed, and only up to the limit', async () => {
     const { POST } = await import('../api/jarvis.js');
     const chat = async () => (await POST(post({ conversation_id: null, message: 'Hi' }))).text();
     vi.stubEnv('ANTHROPIC_API_KEY', 'k');
     gemini = [say('Free answer')];
     expect(await chat()).toContain('Free answer'); // a key alone changes nothing
-    await as(pg, server, 'update settings set jarvis_claude_requests = 2');
+    await as(pg, server, 'update settings set daily_claude_requests = 2');
+    gemini = [say('Not picked')];
+    expect(await chat()).toContain('Not picked');
+    await as(pg, server, "update agent_settings set ai = 'claude' where agent_id in ('jarvis', 'sales')");
     claude = [claudeUses('get_agency_overview', {}), claudeSays('Claude answer')];
     expect(await chat()).toContain('Claude answer');
-    expect(sent[1]).toMatchObject({ model: 'claude-opus-5-6', fallbacks: 'default' });
+    expect(sent[2]).toMatchObject({ model: 'claude-opus-5-6', fallbacks: 'default' });
     gemini = [say('Free again')];
     expect(await chat()).toContain('Free again');
-    await as(pg, server, 'update settings set jarvis_claude_requests = 9');
+    await as(pg, server, 'update settings set daily_claude_requests = 9');
+    claude = [claudeSays('No leads to follow up.')];
+    await (await import('../api/agents.js')).POST(post({ agent_id: 'sales', client_id: null }));
+    await settle();
+    expect((await as(pg, server, "select result from agent_jobs where agent_id = 'sales'"))[0].result).toBe('No leads to follow up.');
+    await as(pg, server, 'update settings set daily_claude_requests = 4');
+    claude = [claudeUses('get_agency_overview', {})]; // the last one allowed, so the chat stops here
+    expect(await chat()).toContain('Claude limit for today');
+    await as(pg, server, 'update settings set daily_claude_requests = 9');
     vi.unstubAllEnvs();
     gemini = [say('No key')];
     expect(await chat()).toContain('No key');
-    await as(pg, server, 'update settings set jarvis_claude_requests = 0');
+    await as(pg, server, 'update settings set daily_claude_requests = 0');
   });
 
   it('explains a used-up day and a refused answer', async () => {

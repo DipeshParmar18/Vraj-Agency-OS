@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { agentById } from '../shared/agents.js';
-import { runAgent } from './ai.js';
+import { aiFor } from './claude.js';
 import { internalAuth } from './crypto.js';
 import { appUrl, HttpError } from './env.js';
 import { must } from './http.js';
@@ -33,7 +33,7 @@ async function runJob(db: SupabaseClient, job: Job, timeoutMs: number) {
     const client = must(await db.from('clients').select('id, website').eq('id', job.client_id!).single());
     tools = clientTools({ ...base, client });
   }
-  return runAgent({
+  return (await aiFor(db, agent.id))({
     db, agentId: agent.id, clientId: job.client_id, tools, timeoutMs, maxTurns: 20,
     system: await systemPrompt(db, agent, 'job'),
     messages: [{ role: 'user', content: `Today is ${new Date().toISOString().slice(0, 10)}.\n\nYour task: ${job.instruction || agent.defaultTask}` }],
