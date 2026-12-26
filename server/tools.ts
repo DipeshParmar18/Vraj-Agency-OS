@@ -1,9 +1,8 @@
-import type Anthropic from '@anthropic-ai/sdk';
-import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { AGENTS, agentById } from '../shared/agents.js';
 import { compare, daysAgo, type MetricRow, type SourceId } from '../shared/metrics.js';
+import { tool } from './ai.js';
 import { must } from './http.js';
 import { readWebPage } from './web-page.js';
 
@@ -63,22 +62,20 @@ function saveDraft(c: ToolContext, clientId: string | null) {
   };
 }
 
-const webSearch: Anthropic.Beta.Messages.BetaWebSearchTool20260318 = { type: 'web_search_20260318', name: 'web_search', max_uses: 6, allowed_callers: ['direct'] };
-
 /** Tools for an agent working on one client. */
 export function clientTools(c: ToolContext & { client: { id: string; website: string } }) {
   const { db, client } = c;
   return [
-    betaZodTool({
+    tool({
       name: 'get_client', description: 'The client profile, brief, goals, data sources, open tasks, and past drafts with the owner\'s decisions and feedback. Call this first.',
       inputSchema: z.object({}), run: async () => out(await clientContext(db, client.id)),
     }),
-    betaZodTool({
+    tool({
       name: 'get_performance', description: 'Real figures for one data source: totals for the period against the period before, plus campaign, query, page or channel detail.',
       inputSchema: z.object({ source: sourceEnum, days: z.number().int().min(7).max(45).default(30) }),
       run: async ({ source, days }) => out(await performance(db, client.id, source, days, true)),
     }),
-    betaZodTool({
+    tool({
       name: 'read_web_page', description: `Reads a live page on the client's website${client.website ? ` (${client.website})` : ' (none is saved for this client)'}: title, meta description, headings, schema, links and text.`,
       inputSchema: z.object({ url: z.string().url() }),
       run: async ({ url }) => {
@@ -86,28 +83,28 @@ export function clientTools(c: ToolContext & { client: { id: string; website: st
         return out(await readWebPage(url, client.website));
       },
     }),
-    betaZodTool({
+    tool({
       name: 'save_draft', description: 'Saves one finished piece of work for the owner to approve. Nothing goes live from here. Use one call for each separate change.',
       inputSchema: z.object(draftFields), run: saveDraft(c, client.id),
     }),
-    webSearch,
   ];
 }
 
 export function salesTools(c: ToolContext) {
   const { db } = c;
   return [
-    betaZodTool({
+    tool({
       name: 'list_leads', description: 'Open leads in the pipeline, newest first, with the drafts already written for them.', inputSchema: z.object({}),
       run: async () => {
         const [leads, drafts] = await Promise.all([
-          db.from('leads').select('*').in('stage', ['new', 'contacted', 'proposal']).order('created_at', { ascending: false }).limit(RECENT),
+          // Contact details stay out, because the free AI service may keep what it reads.
+          db.from('leads').select('id, name, company, website, interest, stage, value, score, score_reason, notes, created_at').in('stage', ['new', 'contacted', 'proposal']).order('created_at', { ascending: false }).limit(RECENT),
           db.from('work_items').select('lead_id, title, status, feedback, created_at').eq('agent_id', 'sales').order('created_at', { ascending: false }).limit(RECENT),
         ]);
         return out({ leads: must(leads), past_drafts: must(drafts) });
       },
     }),
-    betaZodTool({
+    tool({
       name: 'score_lead', description: 'Saves a score from 0 to 100 with a one-line reason.',
       inputSchema: z.object({ lead_id: uuid, score: z.number().int().min(0).max(100), reason: z.string().max(300) }),
       run: async ({ lead_id, score, reason }) => {
@@ -115,11 +112,10 @@ export function salesTools(c: ToolContext) {
         return out({ saved: true });
       },
     }),
-    betaZodTool({
+    tool({
       name: 'save_draft', description: 'Saves a follow-up or proposal for the owner to approve and send.',
       inputSchema: z.object({ ...draftFields, lead_id: uuid }), run: saveDraft(c, null),
     }),
-    webSearch,
   ];
 }
 
@@ -127,7 +123,7 @@ export function salesTools(c: ToolContext) {
 export function jarvisTools(c: ToolContext, queue: ((agentId: string, clientId: string | null, instruction: string) => Promise<string>) | null) {
   const { db } = c;
   const tools = [
-    betaZodTool({
+    tool({
       name: 'get_agency_overview', description: 'All clients with IDs, plus counts of open tasks, drafts waiting for approval, leads by stage, and recent agent runs.', inputSchema: z.object({}),
       run: async () => {
         const [clients, tasks, pending, leads, jobs, sources] = await Promise.all([
@@ -141,39 +137,39 @@ export function jarvisTools(c: ToolContext, queue: ((agentId: string, clientId: 
         return out({ clients: must(clients), open_tasks: must(tasks), waiting_for_approval: must(pending), open_leads: must(leads), recent_agent_runs: must(jobs), data_sources: must(sources) });
       },
     }),
-    betaZodTool({
+    tool({
       name: 'get_client', description: 'Full detail for one client: brief, goals, notes, open tasks and past drafts with decisions.',
       inputSchema: z.object({ client_id: uuid }), run: async ({ client_id }) => out(await clientContext(db, client_id)),
     }),
-    betaZodTool({
+    tool({
       name: 'get_performance', description: 'Real figures for one client and one data source against the period before. Ask for detail only when you need campaigns, queries or pages.',
       inputSchema: z.object({ client_id: uuid, source: sourceEnum, days: z.number().int().min(7).max(45).default(30), detail: z.boolean().default(false) }),
       run: async ({ client_id, source, days, detail }) => out(await performance(db, client_id, source, days, detail)),
     }),
-    betaZodTool({
+    tool({
       name: 'read_draft', description: 'The full text of one draft.', inputSchema: z.object({ draft_id: uuid }),
       run: async ({ draft_id }) => out(must(await db.from('work_items').select('*').eq('id', draft_id).single())),
     }),
   ];
   if (!queue) return tools;
   return [...tools,
-    betaZodTool({
+    tool({
       name: 'create_task', description: 'Adds a task. Leave client_id empty for agency work.',
       inputSchema: z.object({ client_id: uuid.nullable(), title: z.string().min(3).max(300), details: z.string().max(4000).default(''), priority: z.enum(['low', 'medium', 'high']).default('medium'), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() }),
       run: async (t) => out(must(await db.from('tasks').insert({ ...t, created_by: 'jarvis' }).select('id').single())),
     }),
-    betaZodTool({
+    tool({
       name: 'update_task', description: 'Changes the status, priority or due date of a task.',
       inputSchema: z.object({ task_id: uuid, status: z.enum(['open', 'in_progress', 'done']).optional(), priority: z.enum(['low', 'medium', 'high']).optional(), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }),
       run: async ({ task_id, ...patch }) => out(must(await db.from('tasks').update(patch).eq('id', task_id).select('id, title, status, priority, due_date').single())),
     }),
-    betaZodTool({
+    tool({
       name: 'add_lead', description: 'Adds a lead to the pipeline. Use only details the owner gave you.',
       inputSchema: z.object({ name: z.string().min(1).max(200), company: z.string().max(200).default(''), email: z.string().max(200).default(''), phone: z.string().max(60).default(''), website: z.string().max(300).default(''), interest: z.string().max(500).default(''), notes: z.string().max(4000).default('') }),
       run: async (l) => out(must(await db.from('leads').insert(l).select('id').single())),
     }),
-    betaZodTool({
-      name: 'run_agent', description: `Starts a specialist in the background. Its drafts appear in Approvals, usually within a few minutes. Agents: ${AGENTS.filter((a) => a.id !== 'jarvis').map((a) => `${a.id} (${a.role})`).join('; ')}. Every agent except sales needs a client_id.`,
+    tool({
+      name: 'run_agent', description: `Starts a specialist in the background. Its drafts appear in Approvals, usually within a few minutes. Agents: ${AGENTS.filter((a) => a.id !== 'jarvis').map((a) => `${a.id} (${a.service}: ${a.role})`).join('; ')}. Every agent except sales needs a client_id.`,
       inputSchema: z.object({ agent_id: z.enum(['google_ads', 'seo', 'meta_ads', 'content', 'web', 'analytics', 'sales']), client_id: uuid.nullable(), instruction: z.string().min(5).max(2000).describe('A specific brief: what to look at and what to deliver') }),
       run: async ({ agent_id, client_id, instruction }) => {
         if (agentById(agent_id)!.perClient && !client_id) throw new Error('This agent needs a client_id.');

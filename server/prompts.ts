@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Agent } from '../shared/agents.js';
+import { AGENTS, type Agent } from '../shared/agents.js';
 import { must } from './http.js';
 
 const AGENCY = 'Vraj Digital Marketing Ai Agency';
@@ -12,14 +12,19 @@ const RULES = `How to work:
 - Write in plain, direct language. Lead with the point.`;
 
 export async function systemPrompt(db: SupabaseClient, agent: Agent, mode: 'chat' | 'job') {
-  const [settings, own] = await Promise.all([
+  const [settings, team, skills] = await Promise.all([
     db.from('settings').select('house_rules, currency').single(),
-    db.from('agent_settings').select('instructions').eq('agent_id', agent.id).single(),
+    db.from('agent_settings').select('agent_id, name, enabled, instructions'),
+    db.from('agent_skills').select('title, content').eq('agent_id', agent.id).eq('enabled', true).order('created_at', { ascending: true }),
   ]);
-  const s = must(settings), extra = must(own).instructions as string;
+  const s = must(settings), rows = must(team), own = must(skills);
+  const extra = rows.find((r) => r.agent_id === agent.id)?.instructions as string | undefined;
+  const nameOf = (a: Agent) => (rows.find((r) => r.agent_id === a.id)?.name as string) || a.name;
   const who = agent.id === 'jarvis'
-    ? `You are Jarvis, the chief of staff of ${AGENCY}. You run a team of AI specialists and report to the owner, who is a performance marketer. You keep the whole picture, decide what matters most, and give work to the right specialist.`
-    : `You are the ${agent.name} agent at ${AGENCY}.\n${agent.playbook}`;
+    ? `You are ${nameOf(agent)}, the chief of staff of ${AGENCY}. You run a team of AI specialists and report to the owner, who is a performance marketer. You keep the whole picture, decide what matters most, and give work to the right specialist.
+Your team, with the names the owner uses for them:
+${AGENTS.slice(1).map((a) => `- ${nameOf(a)}: ${a.service} (agent_id ${a.id})${rows.find((r) => r.agent_id === a.id)?.enabled === false ? ', switched off' : ''}`).join('\n')}`
+    : `You are ${nameOf(agent)}, the ${agent.service} specialist at ${AGENCY}. The name is only a label inside the agency: never play a character, and never put it in work meant for a client.\n${agent.playbook}`;
   const how = agent.id === 'jarvis'
     ? mode === 'chat'
       ? `Answer the owner in a short, conversational way, usually under 150 words. Look things up with your tools before you answer a question about clients, results, tasks or leads. When the owner asks for specialist work, start the agent with a clear brief and say what you started. When something needs a decision, say what you recommend and why. Use Markdown lists or tables only when they make the answer easier to read.`
@@ -28,5 +33,6 @@ export async function systemPrompt(db: SupabaseClient, agent: Agent, mode: 'chat
 When you finish, reply with two or three sentences: what you checked, what you drafted, and any missing access or data that limited you.`;
   return [who, how, RULES, `Money is in ${s.currency}.`,
     s.house_rules && `The owner's rules for every agent:\n${s.house_rules}`,
-    extra && `The owner's instructions for you:\n${extra}`].filter(Boolean).join('\n\n');
+    extra && `The owner's instructions for you:\n${extra}`,
+    own.length && `Skills the owner gave you. Follow each one whenever it fits the task. They add to the rules above and never replace them.\n\n${own.map((k) => `<skill name=${JSON.stringify(k.title)}>\n${k.content}\n</skill>`).join('\n\n')}`].filter(Boolean).join('\n\n');
 }

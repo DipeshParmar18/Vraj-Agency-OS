@@ -1,10 +1,10 @@
 import { encrypt, safeEqual, sha256 } from '../server/crypto.js';
-import { env } from '../server/env.js';
+import { appUrl } from '../server/env.js';
 import { googleToken, redirectUri } from '../server/google.js';
 import { adminDb, must } from '../server/http.js';
 
 const back = (result: string) => new Response(null, {
-  status: 303, headers: { Location: `${env('APP_URL').replace(/\/$/, '')}/integrations?google=${result}`, 'Cache-Control': 'no-store', 'Set-Cookie': 'google_state=; HttpOnly; Path=/api/google-callback; Max-Age=0' },
+  status: 303, headers: { Location: `${appUrl()}/integrations?google=${result}`, 'Cache-Control': 'no-store', 'Set-Cookie': 'google_state=; HttpOnly; Path=/api/google-callback; Max-Age=0' },
 });
 
 /** Google sends the owner back here. Stores the long-lived token encrypted. */
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     if (!state || !cookie || !safeEqual(state, cookie)) return back('expired');
     const db = adminDb();
     // Deleting the row while reading it makes the state work only once.
-    const used = must(await db.from('oauth_states').delete().eq('state_hash', sha256(state)).gt('expires_at', new Date().toISOString()).select('user_id'));
+    const used = must(await db.from('oauth_states').delete().eq('state_hash', sha256(state)).gt('expires_at', new Date().toISOString()).select('state_hash'));
     if (!used.length) return back('expired');
     if (!code) return back('cancelled');
 

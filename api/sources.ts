@@ -19,7 +19,7 @@ const Body = z.discriminatedUnion('action', [
 
 /** Everything about integrations. Tokens go in and never come back out. */
 export const POST = handle(async (request) => {
-  await requireOwner(request);
+  requireOwner(request);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw new HttpError(400, 'Some details are missing or not valid.');
   const b = parsed.data, db = adminDb();
@@ -27,7 +27,7 @@ export const POST = handle(async (request) => {
 
   switch (b.action) {
     case 'status': // says only whether each value is set
-      return json(Object.fromEntries(['ANTHROPIC_API_KEY', 'APP_URL', 'ENCRYPTION_KEY', 'CRON_SECRET', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'].map((k) => [k, hasEnv(k)])));
+      return json(Object.fromEntries(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'].map((k) => [k, hasEnv(k)])));
     case 'accounts':
       return json({ accounts: await listAccounts(b.source, await accessToken(db, b.connection_id)) });
     case 'link': {

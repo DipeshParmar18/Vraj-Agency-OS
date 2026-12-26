@@ -1,15 +1,17 @@
 import { ArrowUp, ChevronRight, RefreshCw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { agentById } from '../../shared/agents.js';
 import { when } from '../lib/format.js';
 import { useClientNames, useClients } from '../lib/hooks.js';
 import { api, refresh, useTable } from '../lib/store.js';
+import { useTeam } from '../lib/team.js';
 import type { Job, Task, WorkItem } from '../lib/types.js';
 import { AgentIcon, attempt, Empty, Head, HealthBar, Loading, Markdown, Panel, Tag } from '../ui/bits.js';
 import { byUrgency, TaskList } from '../ui/TaskList.js';
 
 export function Home() {
+  const { agentName } = useTeam();
+  const chief = agentName('jarvis');
   const go = useNavigate();
   const [ask, setAsk] = useState('');
   const clients = useClients();
@@ -28,17 +30,17 @@ export function Home() {
   return (
     <>
       <Head title="Command center" />
-      <section className="brief" aria-label="Briefing from Jarvis">
+      <section className="brief" aria-label={`Briefing from ${chief}`}>
         <span className={`orb ${writing ? 'busy' : ''}`} aria-hidden />
         <div className="stack">
-          <div className="row between"><h2>Jarvis</h2>
+          <div className="row between"><h2>{chief}</h2>
             <div className="row small muted">{briefing?.finished_at && when(briefing.finished_at)}
-              <button className="btn plain" disabled={writing} onClick={() => attempt(async () => { await api('agents', { agent_id: 'jarvis', client_id: null, instruction: '' }); refresh('agent_jobs'); }, 'Jarvis is writing a new briefing')}><RefreshCw size={15} aria-hidden />{writing ? 'Writing' : 'New briefing'}</button>
+              <button className="btn plain" disabled={writing} onClick={() => attempt(async () => { await api('agents', { agent_id: 'jarvis', client_id: null, instruction: '' }); refresh('agent_jobs'); }, `${chief} is writing a new briefing`)}><RefreshCw size={15} aria-hidden />{writing ? 'Writing' : 'New briefing'}</button>
             </div></div>
           {briefing ? <Markdown text={briefing.result} /> : <p className="muted">No briefing yet. Add your first client and connect its data, then ask for one.</p>}
         </div>
         <form className="composer" style={{ maxWidth: 'none' }} onSubmit={submit}>
-          <input aria-label="Ask Jarvis" placeholder="Ask Jarvis anything about your agency" value={ask} onChange={(e) => setAsk(e.target.value)} />
+          <input aria-label={`Ask ${chief}`} placeholder={`Ask ${chief} anything about your agency`} value={ask} onChange={(e) => setAsk(e.target.value)} />
           <button className="btn primary icon" aria-label="Send" disabled={!ask.trim()}><ArrowUp size={18} /></button>
         </form>
       </section>
@@ -48,7 +50,7 @@ export function Home() {
           <Panel title="Waiting for your decision" actions={<Link to="/approvals">See all{pending.data?.length ? ` ${pending.data.length}` : ''}</Link>}>
             {!pending.data ? <Loading /> : !top.length ? <Empty title="Nothing is waiting.">New drafts from the AI team appear here.</Empty> : (
               <div className="list">{top.map((w) => (
-                <Link key={w.id} to={`/approvals?item=${w.id}`}><AgentIcon id={w.agent_id} /><div className="grow"><b>{w.title}</b><span className="muted small">{agentById(w.agent_id)?.name}, {nameOf(w.client_id)}, {when(w.created_at)}</span></div><ChevronRight size={17} aria-hidden /></Link>
+                <Link key={w.id} to={`/approvals?item=${w.id}`}><AgentIcon id={w.agent_id} /><div className="grow"><b>{w.title}</b><span className="muted small">{agentName(w.agent_id)}, {nameOf(w.client_id)}, {when(w.created_at)}</span></div><ChevronRight size={17} aria-hidden /></Link>
               ))}</div>)}
           </Panel>
           <Panel title="Next tasks" actions={<Link to="/tasks">All tasks</Link>}>
@@ -65,7 +67,7 @@ export function Home() {
           <Panel title="Recent agent work" actions={<Link to="/team">AI team</Link>}>
             {!jobs.data ? <Loading /> : !jobs.data.length ? <Empty title="No runs yet." /> : (
               <div className="list">{jobs.data.slice(0, 5).map((j) => (
-                <div key={j.id}><AgentIcon id={j.agent_id} /><div className="grow"><b>{agentById(j.agent_id)?.name}</b><span className="muted small">{nameOf(j.client_id)}, {when(j.created_at)}</span></div><JobTag job={j} /></div>
+                <div key={j.id}><AgentIcon id={j.agent_id} /><div className="grow"><b>{agentName(j.agent_id)}</b><span className="muted small">{nameOf(j.client_id)}, {when(j.created_at)}</span></div><JobTag job={j} /></div>
               ))}</div>)}
           </Panel>
         </div>

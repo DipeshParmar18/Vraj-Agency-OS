@@ -1,26 +1,15 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { env, HttpError } from './env.js';
+import { hasSession } from './session.js';
 
-const noSession = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
-
-/** Full database access. Server only. */
+/** The database, with full access. Server only: browsers have no access at all. */
 export function adminDb(): SupabaseClient {
-  return createClient(env('VITE_SUPABASE_URL'), env('SUPABASE_SECRET_KEY'), noSession);
+  return createClient(env('SUPABASE_URL'), env('SUPABASE_SECRET_KEY'), { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 }
 
-/** Returns the signed-in owner, or refuses. Checks the session, the role and two-factor. */
-export async function requireOwner(request: Request): Promise<{ userId: string }> {
-  const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
-  if (!token) throw new HttpError(401, 'Please sign in.');
-  const db = createClient(env('VITE_SUPABASE_URL'), env('VITE_SUPABASE_PUBLISHABLE_KEY'), {
-    ...noSession, global: { headers: { Authorization: `Bearer ${token}` } },
-  });
-  const [{ data: user, error }, { data: owner, error: roleError }] = await Promise.all([
-    db.auth.getUser(token), db.rpc('is_owner'),
-  ]);
-  if (error || !user.user) throw new HttpError(401, 'Your session has ended. Please sign in again.');
-  if (roleError || owner !== true) throw new HttpError(403, 'This account does not have access.');
-  return { userId: user.user.id };
+/** Refuses anyone who has not entered the access password. */
+export function requireOwner(request: Request): void {
+  if (!hasSession(request)) throw new HttpError(401, 'Please sign in again.');
 }
 
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}) {

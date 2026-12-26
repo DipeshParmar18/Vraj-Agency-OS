@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AGENTS, SERVICES } from '../../shared/agents.js';
 import { useClientNames } from '../lib/hooks.js';
 import { api, refresh, store } from '../lib/store.js';
+import { useTeam } from '../lib/team.js';
 import type { Client, Lead, Task } from '../lib/types.js';
 import { Field, Form, Modal, toast } from './bits.js';
 
@@ -26,7 +27,7 @@ export function ClientForm({ client, onClose, onSaved }: { client?: Client; onCl
           <Field label="Monthly value"><input name="monthly_value" type="number" min={0} step="any" defaultValue={client?.monthly_value ?? ''} /></Field>
         </div>
         <fieldset className="checks"><legend>Services</legend>
-          {SERVICES.map((s) => <label className="check" key={s.id}><input type="checkbox" name="services" value={s.id} defaultChecked={client?.services.includes(s.id)} />{s.name}</label>)}
+          {SERVICES.map((s) => <label className="check" key={s.id}><input type="checkbox" name="services" value={s.id} defaultChecked={client?.services.includes(s.id)} />{s.service}</label>)}
         </fieldset>
       </Form>
     </Modal>
@@ -46,7 +47,7 @@ export function TaskForm({ task, clientId, onClose }: { task?: Task; clientId?: 
         <Field label="Details"><textarea name="details" defaultValue={task?.details} /></Field>
         <div className="two">
           <Field label="Client"><select name="client_id" key={clients.length} defaultValue={task?.client_id ?? clientId ?? ''}><option value="">Agency</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-          <Field label="Area"><select name="agent_id" defaultValue={task?.agent_id ?? ''}><option value="">None</option>{AGENTS.slice(1).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
+          <Field label="Area"><select name="agent_id" defaultValue={task?.agent_id ?? ''}><option value="">None</option>{AGENTS.slice(1).map((a) => <option key={a.id} value={a.id}>{a.service}</option>)}</select></Field>
           <Field label="Priority"><select name="priority" defaultValue={task?.priority ?? 'medium'}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></Field>
           <Field label="Due date"><input name="due_date" type="date" defaultValue={task?.due_date ?? ''} /></Field>
         </div>
@@ -82,15 +83,16 @@ export function LeadForm({ lead, onClose }: { lead?: Lead; onClose: () => void }
 
 export function RunAgentForm({ agentId, clientId, onClose }: { agentId?: string; clientId?: string; onClose: () => void }) {
   const { clients } = useClientNames();
+  const { agentName } = useTeam();
   const [picked, setPicked] = useState(agentId ?? 'seo');
   const agent = AGENTS.find((a) => a.id === picked)!;
   return (
     <Modal title="Give an agent work" onClose={onClose}>
       <Form submit="Start" onSubmit={async (d) => {
         await api('agents', { agent_id: picked, client_id: agent.perClient ? d.client_id : null, instruction: d.instruction });
-        refresh('agent_jobs'); toast(`${agent.name} has started. Its work will appear in Approvals.`); onClose();
+        refresh('agent_jobs'); toast(`${agentName(agent.id)} has started. Its work will appear in Approvals.`); onClose();
       }}>
-        <Field label="Agent"><select value={picked} onChange={(e) => setPicked(e.target.value)}>{AGENTS.slice(clientId ? 1 : 0).filter((a) => !clientId || a.perClient).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
+        <Field label="Agent"><select value={picked} onChange={(e) => setPicked(e.target.value)}>{AGENTS.slice(clientId ? 1 : 0).filter((a) => !clientId || a.perClient).map((a) => <option key={a.id} value={a.id}>{agentName(a.id)}, {a.service}</option>)}</select></Field>
         {agent.perClient && <Field label="Client"><select name="client_id" required key={clients.length} defaultValue={clientId ?? ''}><option value="" disabled>Choose a client</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
         <Field label="What should it do?" hint={`Leave empty for the usual job: ${agent.defaultTask}`}><textarea name="instruction" maxLength={4000} /></Field>
       </Form>

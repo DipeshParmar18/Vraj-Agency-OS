@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SourceId } from '../shared/metrics.js';
 import { decrypt } from './crypto.js';
-import { env, HttpError } from './env.js';
+import { appUrl, env, HttpError } from './env.js';
 import { must } from './http.js';
 
 export const ADS_VERSION = 'v26';
@@ -11,7 +11,7 @@ export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/webmasters.readonly',
   'https://www.googleapis.com/auth/analytics.readonly',
 ];
-export const redirectUri = () => `${env('APP_URL').replace(/\/$/, '')}/api/google-callback`;
+export const redirectUri = () => `${appUrl()}/api/google-callback`;
 
 /** The connection's stored credential, decrypted. */
 export async function readSecret(db: SupabaseClient, connectionId: string) {

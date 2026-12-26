@@ -29,7 +29,12 @@ function localApi(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   if (mode !== 'test') Object.assign(process.env, { ...loadEnv(mode, process.cwd(), ''), ...process.env });
-  return { plugins: [react(), localApi()], build: { target: 'es2023' } };
+  return {
+    plugins: [react(), localApi()],
+    build: { target: 'es2023' },
+    // The preview with sample data: on request, or on your computer before setup. No setting or key reaches the browser.
+    define: { 'import.meta.env.VITE_DEMO': JSON.stringify(process.env.VITE_DEMO === '1' || (command === 'serve' && mode === 'development' && !process.env.SUPABASE_URL) ? '1' : '') },
+  };
 });

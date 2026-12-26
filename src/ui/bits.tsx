@@ -1,9 +1,12 @@
-import { AlertTriangle, BarChart3, Bot, Check, Code2, Handshake, Info, Megaphone, PenLine, Search, Target, X } from 'lucide-react';
+import { AlertTriangle, Bot, Check, Info, X } from 'lucide-react';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { useEffect, useId, useRef, useState, useMemo, type FormEvent, type ReactNode } from 'react';
-import type { AgentId } from '../../shared/agents.js';
+import { agentById } from '../../shared/agents.js';
 import type { Health } from '../../shared/health.js';
+import { isDemo } from '../lib/store.js';
+import { useTeam } from '../lib/team.js';
+import { Avatar } from './avatars.js';
 
 export type Tone = '' | 'good' | 'warn' | 'bad' | 'info';
 export const Tag = ({ tone = '', children }: { tone?: Tone; children: ReactNode }) => <span className={`tag ${tone}`}>{children}</span>;
@@ -22,11 +25,10 @@ export function Notice({ tone = '', children }: { tone?: Tone; children: ReactNo
   return <div className={`notice ${tone}`} role={tone === 'bad' ? 'alert' : 'status'}><Icon size={17} aria-hidden /><div>{children}</div></div>;
 }
 
-const ICONS = { google_ads: Target, seo: Search, meta_ads: Megaphone, content: PenLine, web: Code2, analytics: BarChart3, sales: Handshake };
-export function AgentIcon({ id }: { id: string }) {
-  if (id === 'jarvis') return <span className="agent" style={{ background: 'none' }}><span className="orb sm" /></span>;
-  const Icon = ICONS[id as Exclude<AgentId, 'jarvis'>] ?? Bot;
-  return <span className="agent"><Icon size={18} aria-hidden /></span>;
+/** An agent's picture: the owner's own, or the built-in one. */
+export function AgentIcon({ id, large, picture }: { id: string; large?: boolean; picture?: string }) {
+  const own = useTeam().picture(id), src = picture ?? own;
+  return <span className={`agent ${large ? 'lg' : ''}`}>{src ? <img src={src} alt="" /> : agentById(id) ? <Avatar id={id} /> : <Bot size={18} aria-hidden />}</span>;
 }
 
 export const healthTone = (h: Health): Tone => (h.score == null ? '' : h.score >= 75 ? 'good' : h.score >= 50 ? 'warn' : 'bad');
@@ -87,6 +89,8 @@ export function Toaster() {
   }, []);
   return <div role="status">{text && <div className="toast">{text}</div>}</div>;
 }
+/** Asks before something is removed. The preview has nothing to lose, and its frame blocks browser questions. */
+export const sure = (question: string) => isDemo || confirm(question);
 /** Runs an action, then shows either the success text or the reason it failed. */
 export async function attempt(fn: () => Promise<unknown>, ok?: string) {
   try { await fn(); if (ok) toast(ok); return true; } catch (e) { toast((e as Error).message); return false; }

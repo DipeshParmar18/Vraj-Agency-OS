@@ -1,4 +1,4 @@
-import { agentById, AGENTS } from '../../shared/agents.js';
+import { AGENTS, agentById } from '../../shared/agents.js';
 import { compare, daysAgo, type MetricRow } from '../../shared/metrics.js';
 import type { JarvisEvent, Store } from './store.js';
 import type { Client, Goal, Job, Lead, Task, WorkItem } from './types.js';
@@ -48,7 +48,7 @@ const work: WorkItem[] = [
 
 const jobs: Job[] = [
   { agent_id: 'jarvis', client_id: null, trigger: 'schedule', status: 'done', created_at: ago(2), finished_at: ago(2),
-    result: '**Needs you today:** the negative keyword list for Sample Solar Co. It stops about ₹8,400 a month of wasted spend and takes a minute to approve.\n\n- **Sample Solar Co:** Google Ads conversions are up on the month before, and search clicks keep growing.\n- **Sample Dental Clinic:** conversions are behind goal. The implants page title is the quickest fix, and the draft is ready.\n- **Sample Furniture Store:** there is no brief yet, so the team is holding back.\n\nNext, I suggest the Analytics agent checks the booking form on the dental site.' },
+    result: '**Needs you today:** the negative keyword list for Sample Solar Co. It stops about ₹8,400 a month of wasted spend and takes a minute to approve.\n\n- **Sample Solar Co:** Google Ads conversions are up on the month before, and search clicks keep growing.\n- **Sample Dental Clinic:** conversions are behind goal. The implants page title is the quickest fix, and the draft is ready.\n- **Sample Furniture Store:** there is no brief yet, so the team is holding back.\n\nNext, I suggest Vision checks the booking form on the dental site.' },
   { agent_id: 'google_ads', client_id: C.solar, trigger: 'schedule', status: 'done', created_at: ago(3), finished_at: ago(3), result: 'Checked 30 days of campaigns and search terms. Drafted one list of negative keywords.' },
   { agent_id: 'seo', client_id: C.dental, trigger: 'jarvis', status: 'done', created_at: ago(6), finished_at: ago(6), result: 'Reviewed Search Console and the implants page. Drafted a new title and description.' },
 ].map((j) => ({ id: id(), instruction: '', error: '', ...j }) as Job);
@@ -70,8 +70,9 @@ for (let d = 62; d >= 1; d--) {
 const google = id();
 const tables: Record<string, Record<string, any>[]> = {
   clients, goals, tasks, leads, work_items: work, agent_jobs: jobs, metric_daily: metrics as never,
-  settings: [{ id: true, currency: 'INR', timezone: 'Asia/Kolkata', monthly_ai_budget_usd: 50, schedules_enabled: true, house_rules: '' }],
-  agent_settings: AGENTS.map((a) => ({ agent_id: a.id, enabled: true, instructions: '', schedule: a.id === 'jarvis' || a.id === 'sales' ? 'daily' : a.id === 'meta_ads' || a.id === 'web' ? 'off' : 'weekly' })),
+  settings: [{ id: true, currency: 'INR', timezone: 'Asia/Kolkata', daily_ai_requests: 450, daily_claude_requests: 0, schedules_enabled: true, house_rules: '' }],
+  agent_settings: AGENTS.map((a) => ({ agent_id: a.id, enabled: true, instructions: '', name: '', avatar: '', ai: 'gemini', schedule: a.id === 'jarvis' || a.id === 'sales' ? 'daily' : a.id === 'meta_ads' || a.id === 'web' ? 'off' : 'weekly' })),
+  agent_skills: [{ id: id(), agent_id: 'google_ads', title: 'Sample: negative keyword checklist', content: '1. Look at the last 30 days of search terms.\n2. List every term with spend and no conversions.\n3. Suggest phrase match unless one exact search is the problem.\n4. Never block a term that contains the client\'s brand name.', enabled: true, created_at: ago(50) }],
   conversations: [], messages: [], audit_log: [],
   connections: [{ id: google, provider: 'google', label: 'sample@example.com', status: 'connected', created_at: ago(900) }],
   client_sources: ([['google_ads', C.solar], ['gsc', C.solar], ['ga4', C.solar], ['google_ads', C.dental], ['gsc', C.dental]] as const)
@@ -97,14 +98,14 @@ export const demoStore: Store = {
     if (table === 'clients') for (const t of Object.keys(tables)) tables[t] = tables[t].filter((r) => r.client_id !== rowId);
   },
   async rpc(name) {
-    if (name === 'ai_spend_this_month') return 11.4;
+    if (name === 'ai_requests_today') return 38;
     return tables.goals.map((g) => ({ ...g, current: compare(metrics.filter((m) => m.client_id === g.client_id), g.source, 30)?.metrics.find((m) => m.key === g.metric)?.current ?? null }));
   },
 };
 
 const PREVIEW = 'This is the preview with sample data, so nothing was sent. It works after you finish the setup steps.';
 export async function demoApi(path: string, body: any): Promise<unknown> {
-  if (path === 'sources' && body.action === 'status') return { ANTHROPIC_API_KEY: false, APP_URL: false, ENCRYPTION_KEY: false, CRON_SECRET: false, GOOGLE_CLIENT_ID: false, GOOGLE_CLIENT_SECRET: false };
+  if (path === 'sources' && body.action === 'status') return { GOOGLE_CLIENT_ID: false, GOOGLE_CLIENT_SECRET: false };
   throw new Error(PREVIEW);
 }
 
@@ -115,7 +116,7 @@ export async function demoJarvis(conversationId: string | null, message: string,
   const say = (role: string, content: string) => tables.messages.push({ id: id(), conversation_id: cid, role, content, created_at: new Date().toISOString() });
   say('user', message);
   const pending = tables.work_items.filter((w) => w.status === 'pending');
-  const lines = pending.map((w) => `- **${w.title}**, from ${agentById(w.agent_id)?.name}`).join('\n');
+  const lines = pending.map((w) => `- **${w.title}**, from ${tables.agent_settings.find((a) => a.agent_id === w.agent_id)?.name || agentById(w.agent_id)?.name}`).join('\n');
   const reply = `I am in preview mode, so this is a fixed reply built from the sample data. I am not connected to AI yet.\n\n${pending.length ? `Drafts waiting for your decision:\n\n${lines}` : 'No drafts are waiting for you.'}\n\nOnce setup is done, I can answer questions about your real clients and start the right agent when you ask.`;
   onEvent({ type: 'tool', name: 'get_agency_overview' });
   await new Promise((r) => setTimeout(r, 500));

@@ -1,13 +1,8 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { useCallback, useEffect, useState } from 'react';
 import { demoApi, demoJarvis, demoStore } from './demo.js';
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
-
-/** Null when Supabase is not set up. The app then runs on sample data, held in memory only. */
-export const supabase: SupabaseClient | null = url && key ? createClient(url, key) : null;
-export const isDemo = !supabase;
+/** True only in the preview, which runs on sample data held in memory. */
+export const isDemo = import.meta.env.VITE_DEMO === '1';
 
 export interface Query { eq?: Record<string, string | boolean>; gte?: [string, string]; order?: string; ascending?: boolean; limit?: number }
 export interface Store {
@@ -18,46 +13,47 @@ export interface Store {
   rpc(name: string): Promise<unknown>;
 }
 
+// Server calls -------------------------------------------------------------------
+const signedOut = new Set<() => void>();
+/** Runs when the server says the session has ended. Returns a function that stops listening. */
+export function onSignedOut(fn: () => void) { signedOut.add(fn); return () => { signedOut.delete(fn); }; }
+
+async function send(path: string, method: string, body?: object, signal?: AbortSignal): Promise<Response> {
+  let res: Response;
+  try { res = await fetch(`/api/${path}`, { method, headers: body && { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal }); }
+  catch (e) { if (signal?.aborted) throw e; throw new Error('Could not reach the server. Check your connection.'); }
+  if (res.status === 401 && path !== 'session') signedOut.forEach((f) => f());
+  return res;
+}
+export async function serverCall<T>(path: string, method = 'POST', body?: object): Promise<T> {
+  const res = await send(path, method, body);
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) throw new Error(data?.error ?? `The server returned an error (${res.status}).`);
+  return data as T;
+}
+export const signOut = async () => { await serverCall('session', 'DELETE'); signedOut.forEach((f) => f()); };
+
 const PAGE = 1000;
-const live = (sb: SupabaseClient): Store => ({
+const data = async <T>(body: object) => (await serverCall<{ data: T }>('data', 'POST', body)).data;
+const live: Store = {
   async list(table, q = {}) {
     const rows: unknown[] = [];
+    const order = [...(q.order ? [q.order] : []), ...(table === 'metric_daily' ? ['source', 'metric'] : [])];
     for (;;) {
-      let r = sb.from(table).select('*');
-      for (const [k, v] of Object.entries(q.eq ?? {})) r = r.eq(k, v);
-      if (q.gte) r = r.gte(...q.gte);
-      if (q.order) r = r.order(q.order, { ascending: q.ascending ?? false });
-      if (table === 'metric_daily') r = r.order('source').order('metric');
-      const end = q.limit ?? rows.length + PAGE;
-      const { data, error } = await r.range(rows.length, end - 1);
-      if (error) throw new Error(friendly(error.message));
-      rows.push(...data);
-      if (q.limit || data.length < PAGE) return rows;
+      const page = await data<unknown[]>({ op: 'list', table, eq: q.eq, gte: q.gte, order, ascending: q.ascending, from: rows.length, limit: q.limit ?? PAGE });
+      rows.push(...page);
+      if (q.limit || page.length < PAGE) return rows;
     }
   },
-  async insert(table, row) {
-    const { data, error } = await sb.from(table).insert(row).select().single();
-    if (error) throw new Error(friendly(error.message));
-    return data;
-  },
+  insert: (table, row) => data({ op: 'insert', table, row }),
   async update(table, match, patch) {
-    const { data, error } = await sb.from(table).update(patch).match(match).select();
-    if (error) throw new Error(friendly(error.message));
-    if (!data.length) throw new Error('Nothing was saved. Refresh the page and try again.');
+    if (!(await data<unknown[]>({ op: 'update', table, match, patch })).length) throw new Error('Nothing was saved. Refresh the page and try again.');
   },
-  async remove(table, id) {
-    const { error } = await sb.from(table).delete().eq('id', id);
-    if (error) throw new Error(friendly(error.message));
-  },
-  async rpc(name) {
-    const { data, error } = await sb.rpc(name);
-    if (error) throw new Error(friendly(error.message));
-    return data;
-  },
-});
-const friendly = (m: string) => (/fetch|network/i.test(m) ? 'Could not reach the database. Check your connection.' : m);
+  async remove(table, id) { await data({ op: 'remove', table, id }); },
+  rpc: (fn) => data({ op: 'call', fn }),
+};
 
-export const store: Store = supabase ? live(supabase) : demoStore;
+export const store: Store = isDemo ? demoStore : live;
 
 // A very small cache: components read by table, and a change refreshes everyone reading that table.
 const listeners = new Map<string, Set<() => void>>();
@@ -91,27 +87,13 @@ export function useTable<T>(table: string, q: Query = {}) {
   return useQuery<T[]>([table], () => store.list(table, q) as Promise<T[]>, JSON.stringify(q));
 }
 
-// Server calls -------------------------------------------------------------------
-async function headers() {
-  const { data } = await supabase!.auth.getSession();
-  return { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` };
-}
-
-export async function api<T>(path: string, body: object = {}): Promise<T> {
-  if (isDemo) return demoApi(path, body) as Promise<T>;
-  let res: Response;
-  try { res = await fetch(`/api/${path}`, { method: 'POST', headers: await headers(), body: JSON.stringify(body) }); }
-  catch { throw new Error('Could not reach the server. Check your connection.'); }
-  const data = await res.json().catch(() => null);
-  if (!res.ok || !data) throw new Error(data?.error ?? `The server returned an error (${res.status}).`);
-  return data as T;
-}
+export const api = <T,>(path: string, body: object = {}): Promise<T> => (isDemo ? demoApi(path, body) as Promise<T> : serverCall<T>(path, 'POST', body));
 
 export type JarvisEvent = { type: 'start'; conversation_id: string } | { type: 'text'; text: string } | { type: 'tool'; name: string } | { type: 'done' } | { type: 'error'; error: string };
 
 export async function askJarvis(conversationId: string | null, message: string, onEvent: (e: JarvisEvent) => void, signal: AbortSignal) {
   if (isDemo) return demoJarvis(conversationId, message, onEvent);
-  const res = await fetch('/api/jarvis', { method: 'POST', headers: await headers(), body: JSON.stringify({ conversation_id: conversationId, message }), signal });
+  const res = await send('jarvis', 'POST', { conversation_id: conversationId, message }, signal);
   if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? 'Jarvis could not be reached.');
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '', finished = false;

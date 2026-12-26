@@ -1,29 +1,70 @@
-import Anthropic from '@anthropic-ai/sdk';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { z } from 'zod';
 import { env, HttpError } from './env.js';
 import { must } from './http.js';
 
-export const MODEL = process.env.ANTHROPIC_MODEL?.trim() || 'claude-opus-5-6';
+// Google's free plan allows far more requests a day on Flash-Lite than on the larger Flash models.
+export const MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
+const API = 'https://generativelanguage.googleapis.com/v1beta/models';
+const USED_UP = "Today's free AI requests are used up. They start again at midnight Pacific time, which is 12:30 or 1:30 PM in India.";
 
-// USD per million tokens, used for the monthly budget. The Claude Console has the exact bill.
-const PRICES: Record<string, { in: number; out: number; cacheRead: number }> = {
-  'claude-opus-5-6': { in: 4, out: 20, cacheRead: 0.2 },
-  'claude-sonnet-5-6': { in: 2, out: 10, cacheRead: 0.1 },
+/** Something an agent can do. The input is checked against the schema before it runs. */
+export interface Tool { name: string; description: string; inputSchema: z.ZodType; run: (input: any) => Promise<string> }
+export const tool = <S extends z.ZodType>(t: { name: string; description: string; inputSchema: S; run: (input: z.output<S>) => Promise<string> }): Tool => t;
+
+export interface ChatMessage { role: 'user' | 'assistant'; content: string }
+export type Runner = (o: RunOptions) => Promise<string>;
+interface Part { text?: string; thought?: boolean; functionCall?: { id?: string; name: string; args?: Record<string, unknown> }; [other: string]: unknown }
+interface Chunk { candidates?: { content?: { parts?: Part[] }; finishReason?: string }[]; promptFeedback?: { blockReason?: string }; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number } }
+
+// Google accepts only part of JSON Schema. The rest is still checked here when the tool runs.
+const KEEP = new Set(['type', 'description', 'enum', 'items', 'properties', 'required', 'anyOf', 'minimum', 'maximum', 'minItems', 'maxItems']);
+function simplify(s: any): any {
+  if (Array.isArray(s)) return s.map(simplify);
+  if (!s || typeof s !== 'object') return s;
+  return Object.fromEntries(Object.entries(s).filter(([k]) => KEEP.has(k)).map(([k, v]) => [k,
+    k === 'properties' ? Object.fromEntries(Object.entries(v as object).map(([p, d]) => [p, simplify(d)])) : simplify(v)]));
+}
+const declare = (t: Tool) => {
+  const schema = simplify(z.toJSONSchema(t.inputSchema, { io: 'input' }));
+  return { name: t.name, description: t.description, ...(Object.keys(schema.properties ?? {}).length ? { parametersJsonSchema: schema } : {}) };
 };
-const WEB_SEARCH_USD = 0.01;
 
-type Usage = Anthropic.Beta.Messages.BetaUsage;
-export function costOf(model: string, u: Usage) {
-  const p = PRICES[model] ?? PRICES['claude-opus-5-6'];
-  return (u.input_tokens * p.in + (u.cache_creation_input_tokens ?? 0) * p.in * 1.25 + (u.cache_read_input_tokens ?? 0) * p.cacheRead + u.output_tokens * p.out) / 1e6
-    + (u.server_tool_use?.web_search_requests ?? 0) * WEB_SEARCH_USD;
+/** Keeps the team inside the free daily allowance, so work stops with a clear message. */
+export async function assertDailyLimit(db: SupabaseClient) {
+  const [used, settings] = await Promise.all([db.rpc('ai_requests_today'), db.from('settings').select('daily_ai_requests').single()]);
+  if (used.error) throw new Error(used.error.message);
+  if (Number(used.data) >= Number(must(settings).daily_ai_requests)) throw new HttpError(429, `${USED_UP} The limit is in Settings.`);
 }
 
-export async function assertBudget(db: SupabaseClient) {
-  const [spent, settings] = await Promise.all([db.rpc('ai_spend_this_month'), db.from('settings').select('monthly_ai_budget_usd').single()]);
-  if (spent.error) throw new Error(spent.error.message);
-  if (Number(spent.data) >= Number(must(settings).monthly_ai_budget_usd)) {
-    throw new HttpError(402, 'The AI team has reached its monthly budget. Raise it in Settings to continue.');
+async function* readEvents(res: Response): AsyncGenerator<Chunk> {
+  let buffer = '';
+  for await (const text of res.body!.pipeThrough(new TextDecoderStream())) {
+    buffer += text;
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop()!;
+    for (const l of lines) if (l.startsWith('data:')) yield JSON.parse(l.slice(5));
+  }
+  if (buffer.startsWith('data:')) yield JSON.parse(buffer.slice(5));
+}
+
+/** Sends one request. Waits and tries again when Google asks for a short pause. */
+async function send(body: object, signal: AbortSignal, deadline: number): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`${API}/${MODEL}:streamGenerateContent?alt=sse`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env('GEMINI_API_KEY') }, body: JSON.stringify(body), signal,
+    });
+    if (res.ok) return res;
+    const text = await res.text();
+    if (res.status === 429 && /PerDay/i.test(text)) throw new HttpError(429, USED_UP);
+    const busy = res.status === 429 || res.status === 503;
+    const wait = Math.ceil(Number(text.match(/"retryDelay":\s*"([\d.]+)s"/)?.[1] ?? attempt * 5)) * 1000 + 500;
+    if (busy && attempt < 6 && Date.now() + wait < deadline) { await sleep(wait, undefined, { signal }); continue; }
+    if (busy) throw new HttpError(429, 'The free AI service is busy right now. Try again in a minute.');
+    console.error('gemini', res.status, text.slice(0, 1000));
+    if (res.status === 401 || res.status === 403 || /API_KEY_INVALID/.test(text)) throw new HttpError(503, 'Google did not accept the AI key. Check GEMINI_API_KEY in your hosting settings.');
+    throw new HttpError(502, `The AI service returned an error (status ${res.status}). Please try again.`);
   }
 }
 
@@ -32,61 +73,79 @@ export interface RunOptions {
   agentId: string;
   clientId?: string | null;
   system: string;
-  messages: Anthropic.Beta.Messages.BetaMessageParam[];
-  tools: Anthropic.Beta.Messages.BetaToolRunnerParams['tools'];
-  effort: 'low' | 'medium' | 'high';
+  messages: ChatMessage[];
+  tools: Tool[];
   maxTurns: number;
+  /** How hard Claude thinks. Gemini ignores it. */
+  effort?: 'low' | 'medium';
   timeoutMs: number;
   signal?: AbortSignal;
   onText?: (text: string) => void;
   onTool?: (name: string) => void;
 }
 
-/** Runs one agent until it finishes, recording what every turn cost. Returns its final text. */
+/** Runs one agent until it finishes, counting every request. Returns its final text. */
 export async function runAgent(o: RunOptions): Promise<string> {
-  await assertBudget(o.db);
-  const client = new Anthropic({ apiKey: env('ANTHROPIC_API_KEY') });
+  const deadline = Date.now() + o.timeoutMs;
   const limit = AbortSignal.timeout(o.timeoutMs);
-  const runner = client.beta.messages.toolRunner({
-    model: MODEL,
-    max_tokens: 32_000,
-    max_iterations: o.maxTurns,
-    stream: true,
-    thread: false, // fallbacks need the full conversation on every request
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    cache_control: { type: 'ephemeral' },
-    output_config: { effort: o.effort },
-    system: o.system,
-    tools: o.tools,
-    messages: o.messages,
-  }, { signal: o.signal ? AbortSignal.any([limit, o.signal]) : limit });
-
-  let text = '';
-  let stop: string | null = null;
+  const signal = o.signal ? AbortSignal.any([limit, o.signal]) : limit;
+  const contents: { role: 'user' | 'model'; parts: Part[] }[] = o.messages.map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] }));
+  const tools = [{ functionDeclarations: o.tools.map(declare) }];
   try {
-    for await (const stream of runner) {
-      text = '';
-      stream.on('text', (d) => { text += d; o.onText?.(d); });
-      const m = await stream.finalMessage();
-      stop = m.stop_reason;
+    for (let turn = 0; turn < o.maxTurns; turn++) {
+      await assertDailyLimit(o.db);
+      const res = await send({ systemInstruction: { parts: [{ text: o.system }] }, contents, tools }, signal, deadline);
+      const parts: Part[] = [];
+      let text = '', finish = '', usage: Chunk['usageMetadata'];
+      for await (const c of readEvents(res)) {
+        if (c.promptFeedback?.blockReason) finish = c.promptFeedback.blockReason;
+        usage = c.usageMetadata ?? usage;
+        const candidate = c.candidates?.[0];
+        finish = candidate?.finishReason ?? finish;
+        for (const p of candidate?.content?.parts ?? []) {
+          parts.push(p); // sent back unchanged: Google needs its own markers on the next turn
+          if (p.text && !p.thought) { text += p.text; o.onText?.(p.text); }
+        }
+      }
       must(await o.db.from('ai_usage').insert({
-        agent_id: o.agentId, client_id: o.clientId ?? null, model: m.model,
-        input_tokens: m.usage.input_tokens + (m.usage.cache_read_input_tokens ?? 0) + (m.usage.cache_creation_input_tokens ?? 0),
-        output_tokens: m.usage.output_tokens, cost_usd: costOf(m.model, m.usage).toFixed(6),
+        agent_id: o.agentId, client_id: o.clientId ?? null, model: MODEL, input_tokens: usage?.promptTokenCount ?? 0,
+        output_tokens: (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0),
       }).select('id'));
-      for (const b of m.content) if (b.type === 'tool_use' || b.type === 'server_tool_use') o.onTool?.(b.name);
-      if (stop === 'tool_use') { if (text) o.onText?.('\n\n'); await assertBudget(o.db); }
+
+      if (finish && finish !== 'STOP') {
+        console.error('gemini finish', finish);
+        throw finish === 'MAX_TOKENS' ? new HttpError(500, 'The agent stopped before finishing. Try a smaller request.')
+          : finish === 'MALFORMED_FUNCTION_CALL' ? new HttpError(502, 'The AI made a mistake while working. Please try again.')
+          : new HttpError(422, 'The AI service declined this request. Try asking in a different way.');
+      }
+      const calls = parts.flatMap((p) => (p.functionCall ? [p.functionCall] : []));
+      if (!calls.length) {
+        if (!text.trim()) throw new HttpError(502, 'The AI service sent an empty answer. Please try again.');
+        return text;
+      }
+      if (text) o.onText?.('\n\n');
+      const results: Part[] = [];
+      for (const call of calls) {
+        signal.throwIfAborted();
+        o.onTool?.(call.name);
+        results.push({ functionResponse: { ...(call.id ? { id: call.id } : {}), name: call.name, response: await runTool(o.tools, call.name, call.args ?? {}) } });
+      }
+      contents.push({ role: 'model', parts }, { role: 'user', parts: results });
     }
   } catch (e) {
     if (e instanceof HttpError) throw e;
     if (limit.aborted) throw new HttpError(504, 'This took too long and was stopped. Try a smaller request.');
-    if (e instanceof Anthropic.AuthenticationError) throw new HttpError(503, 'The Claude API key was not accepted. Check ANTHROPIC_API_KEY in Vercel.');
-    if (e instanceof Anthropic.RateLimitError) throw new HttpError(429, 'Claude is busy right now. Try again in a minute.');
-    if (e instanceof Anthropic.APIError && e.status) { console.error(e); throw new HttpError(502, `Claude returned an error (status ${e.status}). Check your Claude account and credit.`); }
     throw e;
   }
-  if (stop === 'refusal') throw new HttpError(422, 'Claude declined this request. Try asking in a different way.');
-  if (stop !== 'end_turn') throw new HttpError(500, 'The agent stopped before finishing. Try a smaller request.');
-  return text;
+  throw new HttpError(500, 'The agent stopped before finishing. Try a smaller request.');
+}
+
+/** A failed tool is reported to the agent, so it can correct itself. */
+async function runTool(tools: Tool[], name: string, args: unknown): Promise<object> {
+  const t = tools.find((x) => x.name === name);
+  if (!t) return { error: `There is no tool called ${name}.` };
+  const input = t.inputSchema.safeParse(args);
+  if (!input.success) return { error: `The input is not valid. ${z.prettifyError(input.error)}` };
+  try { return { result: await t.run(input.data) }; }
+  catch (e) { return { error: e instanceof Error ? e.message : 'The tool failed.' }; }
 }

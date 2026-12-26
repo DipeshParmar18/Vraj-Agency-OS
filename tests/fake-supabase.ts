@@ -1,9 +1,9 @@
 import { PGlite } from '@electric-sql/pglite';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 // A real Postgres in memory, with just enough of Supabase around it to test
-// the actual migration, the actual security rules and the actual server code.
-export const OWNER = '00000000-0000-4000-8000-000000000001';
+// the actual migrations, the actual security rules and the actual server code.
+const MIGRATIONS = new URL('../supabase/migrations/', import.meta.url);
 export const STRANGER = '00000000-0000-4000-8000-000000000002';
 export const SECRET_KEY = 'test-secret-key';
 
@@ -19,10 +19,9 @@ export async function createDb() {
     grant usage on schema auth to anon, authenticated, service_role;
     grant execute on all functions in schema auth to anon, authenticated, service_role;
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-    insert into auth.users values ('${OWNER}', 'owner@example.com'), ('${STRANGER}', 'stranger@example.com');
+    insert into auth.users values ('${STRANGER}', 'stranger@example.com');
   `);
-  await pg.exec(readFileSync(new URL('../supabase/migrations/0001_init.sql', import.meta.url), 'utf8').replace(/create extension[^;]*;/, ''));
-  await pg.exec(`insert into public.members (user_id, role) values ('${OWNER}', 'owner')`);
+  for (const file of readdirSync(MIGRATIONS).sort()) await pg.exec(readFileSync(new URL(file, MIGRATIONS), 'utf8').replace(/create extension[^;]*;/, ''));
   return pg;
 }
 
@@ -35,8 +34,6 @@ export function as<T = Record<string, any>>(pg: PGlite, who: Who, sql: string, p
   }) as Promise<T[]>;
 }
 
-export const token = (sub: string, aal = 'aal1') => `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${Buffer.from(JSON.stringify({ sub, aal, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.c2ln`;
-
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 const ident = (s: string) => { if (!/^[a-z_]+$/.test(s)) throw new Error(`bad name ${s}`); return `"${s}"`; };
 const OPS: Record<string, string> = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' };
@@ -46,11 +43,7 @@ const KEYS: Record<string, string> = { metric_daily: 'client_id,source,date,metr
 export async function supabaseFetch(pg: PGlite, req: Request): Promise<Response> {
   const url = new URL(req.url);
   const bearer = (req.headers.get('authorization') ?? '').replace('Bearer ', '');
-  let who: Who = { role: 'anon' };
-  if (bearer === SECRET_KEY) who = { role: 'service_role' };
-  else if (bearer.split('.').length === 3) { const c = JSON.parse(Buffer.from(bearer.split('.')[1], 'base64url').toString()); who = { role: 'authenticated', sub: c.sub, aal: c.aal }; }
-
-  if (url.pathname === '/auth/v1/user') return 'sub' in who ? reply(200, { id: who.sub, aud: 'authenticated', email: 'owner@example.com', factors: [] }) : reply(401, { message: 'no session' });
+  const who: Who = { role: bearer === SECRET_KEY ? 'service_role' : 'anon' };
   const path = url.pathname.replace('/rest/v1/', '');
   const params: unknown[] = [];
   const bind = (v: unknown) => `$${params.push(v !== null && typeof v === 'object' && !Array.isArray(v) ? JSON.stringify(v) : v)}`;
@@ -58,7 +51,8 @@ export async function supabaseFetch(pg: PGlite, req: Request): Promise<Response>
   try {
     if (path.startsWith('rpc/')) {
       const fn = path.slice(4);
-      const rows = await as(pg, who, `select * from public.${ident(fn)}()`);
+      const args = Object.entries(req.method === 'POST' ? await req.json().catch(() => ({})) as object : {});
+      const rows = await as(pg, who, `select * from public.${ident(fn)}(${args.map(([k, v]) => `${ident(k)} => ${bind(v)}`).join()})`, params);
       const scalar = rows.length === 1 && Object.keys(rows[0]).join() === fn;
       return reply(200, scalar ? rows[0][fn] : rows);
     }
