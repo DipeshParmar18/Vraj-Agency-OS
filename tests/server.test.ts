@@ -192,6 +192,14 @@ describe('finding businesses', () => {
     expect((await (await search({ type: 'Dentists', city: 'Ahmedabad' })).json()).places).toHaveLength(2);
   });
 
+  it('offers only types the map knows, and notes the service to offer', async () => {
+    const { BUSINESS_TYPES, POPULAR_TYPES, placeLead } = await import('../shared/places.js');
+    expect(POPULAR_TYPES.filter((t) => !BUSINESS_TYPES[t])).toEqual([]);
+    const place = { id: 'node/1', name: 'Quiet Dental', phone: '', email: '', website: '', address: '', map: '' };
+    expect(placeLead(place, 'Dentists', 'Ahmedabad', '2026-12-27', 'SEO').notes).toContain('Service to offer: SEO.');
+    expect(placeLead(place, 'Dentists', 'Ahmedabad', '2026-12-27').notes).not.toContain('Service to offer');
+  });
+
   it('lets the Sales agent save a found business once, without seeing its contact details', async () => {
     const { salesTools } = await import('../server/tools.js');
     const tools = salesTools({ db: adminDb(), agentId: 'sales', client: null }) as any[];

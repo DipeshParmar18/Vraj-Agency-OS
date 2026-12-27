@@ -33,9 +33,13 @@ export const BUSINESS_TYPES: Record<string, string[]> = {
   'Vets': ['amenity=veterinary'],
 };
 
+/** Shown as buttons. Every type here is a key of BUSINESS_TYPES. */
+export const POPULAR_TYPES = ['Dentists', 'Clinics and doctors', 'Hotels', 'Restaurants', 'Gyms', 'Beauty salons', 'Estate agents', 'Schools', 'Clothing shops', 'Jewellers'];
+export const POPULAR_CITIES = ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot', 'Mumbai', 'Pune'];
+
 /** The lead that is saved for a business. The notes say where it came from, because the Sales agent reads them. */
-export const placeLead = (p: Place, type: string, area: string, today: string) => ({
+export const placeLead = (p: Place, type: string, area: string, today: string, service = '') => ({
   name: p.name.slice(0, 200), company: p.name.slice(0, 200), phone: p.phone, email: p.email, website: p.website,
   notes: [`Found on OpenStreetMap on ${today}. Search: ${type} in ${area}.`, p.address && `Address: ${p.address}.`,
-    !p.website && 'The map lists no website. Check on Google before saying they have none.'].filter(Boolean).join('\n'),
+    !p.website && 'The map lists no website. Check on Google before saying they have none.', service && `Service to offer: ${service}.`].filter(Boolean).join('\n'),
 });
