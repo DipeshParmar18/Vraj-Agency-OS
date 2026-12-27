@@ -82,16 +82,23 @@ export function summarizeHtml(html: string) {
   };
 }
 
-export async function readWebPage(url: string, website: string) {
-  let u = assertAllowedUrl(url, website);
+/** Opens a page and follows its redirects. Without `website`, a redirect may lead to another public site. */
+export async function openPage(url: string, website?: string) {
+  let u = assertAllowedUrl(url, website ?? url);
   for (let hop = 0; hop < 5; hop++) {
     const r = await get(u);
     if (r.status >= 300 && r.status < 400 && r.location) {
-      u = assertAllowedUrl(new URL(r.location, u).href, website);
+      const next = new URL(r.location, u).href;
+      u = assertAllowedUrl(next, website ?? next);
       continue;
     }
     if (!/html/i.test(r.type)) throw new Error(`That address returned ${r.type || 'no content type'}, not a web page (status ${r.status}).`);
-    return { url: u.href, status: r.status, ...summarizeHtml(r.body) };
+    return { url: u.href, status: r.status, html: r.body };
   }
   throw new Error('Too many redirects.');
+}
+
+export async function readWebPage(url: string, website: string) {
+  const { html, ...page } = await openPage(url, website);
+  return { ...page, ...summarizeHtml(html) };
 }

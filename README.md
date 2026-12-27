@@ -111,9 +111,11 @@ After that many requests, those agents use Gemini until the next day, or stop if
 
 ## What agents can and cannot do
 
-They read data, read pages on the client's own website, find businesses on OpenStreetMap, add and score leads, and save drafts. Jarvis can also add tasks and leads, and start other agents.
+They read data, read pages on the client's own website, find businesses on OpenStreetMap, check the first page of a lead's website, add and score leads, and save drafts. Jarvis can also add tasks and leads, and start other agents.
 
 They cannot search the web, change ad accounts, publish to websites or send messages. After you approve a draft, you put it live and mark it as done.
+
+The **Sales** page works without an AI: find businesses on a free map, check a website, score the lead, and start from a ready first message. A lead is qualified at 70 or more out of 100, and only with a contact and a need. The standard is in `shared/sales.ts`.
 
 Meta Ads has no data connection yet. That agent works from the brief and the website.
 

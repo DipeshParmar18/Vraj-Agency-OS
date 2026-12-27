@@ -2,16 +2,19 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { AGENTS, agentById } from '../shared/agents.js';
 import { placeLead, type Place } from '../shared/places.js';
+import { FINDINGS, hasContact, PARTS, scoreLead, verdict } from '../shared/sales.js';
 import { compare, daysAgo, type MetricRow, type SourceId } from '../shared/metrics.js';
 import { tool } from './ai.js';
 import { must } from './http.js';
 import { findPlaces } from './places.js';
+import { checkLeadSite } from './site-check.js';
 import { readWebPage } from './web-page.js';
 
 const out = (data: unknown) => JSON.stringify(data);
 const sourceEnum = z.enum(['google_ads', 'gsc', 'ga4', 'clarity']);
 const uuid = z.string().uuid();
 const RECENT = 40;
+const level = z.number().int().min(0).max(2);
 
 async function clientContext(db: SupabaseClient, id: string) {
   const [client, goals, sources, tasks, work] = await Promise.all([
@@ -104,10 +107,10 @@ export function salesTools(c: ToolContext) {
       run: async () => {
         const [leads, drafts] = await Promise.all([
           // Contact details stay out, because the free AI service may keep what it reads.
-          db.from('leads').select('id, name, company, website, interest, stage, value, score, score_reason, notes, created_at').in('stage', ['new', 'contacted', 'proposal']).order('created_at', { ascending: false }).limit(RECENT),
+          db.from('leads').select('id, name, company, website, interest, stage, value, score, score_reason, notes, created_at, email, phone').in('stage', ['new', 'contacted', 'proposal']).order('created_at', { ascending: false }).limit(RECENT),
           db.from('work_items').select('lead_id, title, status, feedback, created_at').eq('agent_id', 'sales').order('created_at', { ascending: false }).limit(RECENT),
         ]);
-        return out({ leads: must(leads), past_drafts: must(drafts) });
+        return out({ leads: must(leads).map(({ email, phone, ...l }) => ({ ...l, has_contact: hasContact({ email, phone }), standing: verdict({ ...l, email, phone })?.label ?? 'Not scored' })), past_drafts: must(drafts) });
       },
     }),
     tool({
@@ -136,11 +139,21 @@ export function salesTools(c: ToolContext) {
       },
     }),
     tool({
-      name: 'score_lead', description: 'Saves a score from 0 to 100 with a one-line reason.',
-      inputSchema: z.object({ lead_id: uuid, score: z.number().int().min(0).max(100), reason: z.string().max(300) }),
-      run: async ({ lead_id, score, reason }) => {
-        must(await db.from('leads').update({ score, score_reason: reason }).eq('id', lead_id).select('id').single());
-        return out({ saved: true });
+      name: 'check_lead_website', description: 'Opens the first page of a lead\'s website and saves the problems it finds in the lead\'s notes. It reads the page code only, so it cannot judge design or speed.',
+      inputSchema: z.object({ lead_id: uuid }),
+      run: async ({ lead_id }) => {
+        const { ids } = await checkLeadSite(db, lead_id, daysAgo(0));
+        return out({ found: ids.map((id) => ({ problem: FINDINGS[id].label, service: FINDINGS[id].service })) });
+      },
+    }),
+    tool({
+      name: 'score_lead', description: `Scores a lead by the agency's standard. Pick 0, 1 or 2 for each part, and pick 0 when you do not know. ${PARTS.map((p) => `${p.id}: ${p.levels.map((l, i) => `${i} = ${l}`).join('; ')}`).join('. ')}.`,
+      inputSchema: z.object({ lead_id: uuid, need: level, pay: level, reach: level, fit: level, timing: level, reason: z.string().max(300).describe('One line: the evidence') }),
+      run: async ({ lead_id, reason, ...levels }) => {
+        const lead = must(await db.from('leads').select('email, phone').eq('id', lead_id).single());
+        const row = scoreLead({ ...levels, reach: hasContact(lead) ? levels.reach : 0 }, reason);
+        must(await db.from('leads').update(row).eq('id', lead_id).select('id').single());
+        return out({ saved: true, score: row.score, standing: verdict({ ...row, ...lead } as Parameters<typeof verdict>[0]) });
       },
     }),
     tool({

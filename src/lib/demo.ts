@@ -1,3 +1,4 @@
+import { noteCheck, scoreLead } from '../../shared/sales.js';
 import { AGENTS, agentById } from '../../shared/agents.js';
 import { compare, daysAgo, type MetricRow } from '../../shared/metrics.js';
 import type { JarvisEvent, Store } from './store.js';
@@ -26,10 +27,10 @@ const tasks: Task[] = [
   { client_id: C.solar, title: 'Connect Microsoft Clarity', agent_id: 'analytics', status: 'done', priority: 'low', due_date: null },
 ].map((t, i) => ({ id: id(), details: '', created_by: i % 2 ? 'jarvis' : 'owner', created_at: ago(30 + i * 9), ...t }) as Task);
 const leads: Lead[] = [
-  { name: 'Sample Lead One', company: 'Interior design studio', interest: 'Website and Meta Ads', stage: 'proposal', value: 60000, score: 82, score_reason: 'Clear budget and a launch date next month.' },
-  { name: 'Sample Lead Two', company: 'Coaching institute', interest: 'Google Ads', stage: 'contacted', value: 35000, score: 64, score_reason: 'Good fit, but the timeline is open.' },
-  { name: 'Sample Lead Three', company: 'Packaging supplier', interest: 'SEO', stage: 'new', value: 40000, score: null, score_reason: '' },
-  { name: 'Sample Lead Four', company: 'Yoga studio', interest: 'Social media', stage: 'won', value: 18000, score: 71, score_reason: 'Small scope, quick decision.' },
+  { name: 'Sample Lead One', company: 'Interior design studio', interest: 'Website and Meta Ads', stage: 'proposal', value: 60000, phone: '+91 00000 00001', ...scoreLead({ need: 2, pay: 2, reach: 2, fit: 1, timing: 0 }, 'Clear budget and an old website.') },
+  { name: 'Sample Lead Two', company: 'Coaching institute', interest: 'Google Ads', stage: 'contacted', value: 35000, email: 'sample@example.com', ...scoreLead({ need: 1, pay: 1, reach: 1, fit: 2, timing: 0 }, 'Good fit, but the timeline is open.') },
+  { name: 'Sample Lead Three', company: 'Packaging supplier', interest: 'SEO', stage: 'new', value: 40000, score: null, score_reason: '', website: 'https://example.com/', email: 'hello@example.com' },
+  { name: 'Sample Lead Four', company: 'Yoga studio', interest: 'Social media', stage: 'won', value: 18000, phone: '+91 00000 00002', ...scoreLead({ need: 2, pay: 1, reach: 2, fit: 1, timing: 0 }, 'Small scope, quick decision.') },
 ].map((l, i) => ({ id: id(), email: '', phone: '', website: '', notes: '', created_at: ago(20 + i * 40), ...l }) as Lead);
 
 const work: WorkItem[] = [
@@ -106,6 +107,11 @@ export const demoStore: Store = {
 const PREVIEW = 'This is the preview with sample data, so nothing was sent. It works after you finish the setup steps.';
 export async function demoApi(path: string, body: any): Promise<unknown> {
   if (path === 'sources' && body.action === 'status') return { GOOGLE_CLIENT_ID: false, GOOGLE_CLIENT_SECRET: false };
+  if (path === 'site-check') {
+    const lead = tables.leads.find((l) => l.id === body.lead_id)!;
+    lead.notes = noteCheck(lead.notes, ['mobile', 'description', 'tracking'], body.today);
+    return { ok: true };
+  }
   if (path === 'places') return { area: 'Sample City', more: false, places: [
     { id: 'node/1', name: 'Sample Smile Dental', phone: '+91 00000 00001', email: '', website: '', address: '12 Sample Road', map: 'https://www.openstreetmap.org/' },
     { id: 'node/2', name: 'Example Family Clinic', phone: '', email: 'hello@example.com', website: 'https://example.com/', address: '4 Example Street', map: 'https://www.openstreetmap.org/' },

@@ -177,6 +177,12 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--accent);
 .place { display: grid; gap: 6px; }
 .place .check > span:first-of-type { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
 .place .row { padding-left: 12px; }
+.lead { color: inherit; text-decoration: none; }
+.findings, .rules ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.findings li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.rules { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.rules ul { gap: 3px; margin-top: 6px; }
+.rules li .num { display: inline-block; min-width: 26px; }
 .lead:hover { border-color: var(--line-strong); }
 
 /* Dialog */
