@@ -1,6 +1,6 @@
 import { Bot, CheckCheck, Handshake, LayoutDashboard, ListTodo, LogOut, Menu, MessageCircle, Moon, Plug, Settings as Cog, Sun, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { NavLink, Route, Routes, useLocation, Link } from 'react-router';
+import { Navigate, NavLink, Route, Routes, useLocation, Link } from 'react-router';
 import { useAi } from './lib/auth.js';
 import { setCurrency } from './lib/format.js';
 import { isDemo, signOut, useTable, refresh } from './lib/store.js';
@@ -12,7 +12,8 @@ import { Clients } from './pages/Clients.js';
 import { Home } from './pages/Home.js';
 import { Integrations } from './pages/Integrations.js';
 import { Jarvis } from './pages/Jarvis.js';
-import { Leads } from './pages/Leads.js';
+import { Sales } from './pages/Sales.js';
+import { SalesLead } from './pages/SalesLead.js';
 import { Settings } from './pages/Settings.js';
 import { Tasks } from './pages/Tasks.js';
 import { Team } from './pages/Team.js';
@@ -20,7 +21,7 @@ import { attempt, Empty, Loading, Notice, Toaster } from './ui/bits.js';
 
 const LINKS = [
   ['/', 'Command center', LayoutDashboard], ['/jarvis', 'Jarvis', MessageCircle], ['/approvals', 'Approvals', CheckCheck],
-  ['/clients', 'Clients', Users], ['/leads', 'Leads', Handshake], ['/tasks', 'Tasks', ListTodo],
+  ['/clients', 'Clients', Users], ['/sales', 'Sales', Handshake], ['/tasks', 'Tasks', ListTodo],
   ['/team', 'AI team', Bot], ['/integrations', 'Integrations', Plug], ['/settings', 'Settings', Cog],
 ] as const;
 
@@ -82,7 +83,9 @@ function Shell() {
               <Route path="approvals" element={<Approvals />} />
               <Route path="clients" element={<Clients />} />
               <Route path="clients/:id/:tab?" element={<ClientDetail />} />
-              <Route path="leads" element={<Leads />} />
+              <Route path="sales" element={<Sales />} />
+              <Route path="sales/:id" element={<SalesLead />} />
+              <Route path="leads" element={<Navigate to="/sales" replace />} />
               <Route path="tasks" element={<Tasks />} />
               <Route path="team" element={<Team />} />
               <Route path="integrations" element={<Integrations />} />

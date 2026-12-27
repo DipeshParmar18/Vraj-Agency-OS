@@ -57,14 +57,14 @@ export function TaskForm({ task, clientId, onClose }: { task?: Task; clientId?: 
 }
 
 export const STAGES = [['new', 'New'], ['contacted', 'Contacted'], ['proposal', 'Proposal'], ['won', 'Won'], ['lost', 'Lost']] as const;
-export function LeadForm({ lead, onClose }: { lead?: Lead; onClose: () => void }) {
+export function LeadForm({ lead, onClose, onDeleted }: { lead?: Lead; onClose: () => void; onDeleted?: () => void }) {
   return (
     <Modal title={lead ? 'Edit lead' : 'Add lead'} onClose={onClose}>
       <Form submit={lead ? 'Save changes' : 'Add lead'} onSubmit={async (d) => {
         const row = { ...d, website: site(d.website), value: amount(d.value) };
         if (lead) await store.update('leads', { id: lead.id }, row); else await store.insert('leads', row);
         refresh('leads'); toast(lead ? 'Lead saved' : 'Lead added'); onClose();
-      }} extra={lead && <button type="button" className="btn plain danger" onClick={async () => { await store.remove('leads', lead.id); refresh('leads'); toast('Lead deleted'); onClose(); }}>Delete</button>}>
+      }} extra={lead && <button type="button" className="btn plain danger" onClick={async () => { await store.remove('leads', lead.id); refresh('leads'); toast('Lead deleted'); onClose(); onDeleted?.(); }}>Delete</button>}>
         <div className="two">
           <Field label="Name"><input name="name" required maxLength={200} defaultValue={lead?.name} /></Field>
           <Field label="Company"><input name="company" defaultValue={lead?.company} /></Field>

@@ -1,15 +1,20 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { AGENTS, agentById } from '../shared/agents.js';
+import { placeLead, type Place } from '../shared/places.js';
+import { FINDINGS, hasContact, PARTS, scoreLead, verdict } from '../shared/sales.js';
 import { compare, daysAgo, type MetricRow, type SourceId } from '../shared/metrics.js';
 import { tool } from './ai.js';
 import { must } from './http.js';
+import { findPlaces } from './places.js';
+import { checkLeadSite } from './site-check.js';
 import { readWebPage } from './web-page.js';
 
 const out = (data: unknown) => JSON.stringify(data);
 const sourceEnum = z.enum(['google_ads', 'gsc', 'ga4', 'clarity']);
 const uuid = z.string().uuid();
 const RECENT = 40;
+const level = z.number().int().min(0).max(2);
 
 async function clientContext(db: SupabaseClient, id: string) {
   const [client, goals, sources, tasks, work] = await Promise.all([
@@ -90,26 +95,65 @@ export function clientTools(c: ToolContext & { client: { id: string; website: st
   ];
 }
 
+const SEARCHES = 5, NEW_LEADS = 10; // for each run, to be fair to the free map service and to the owner's time
+
 export function salesTools(c: ToolContext) {
   const { db } = c;
+  const found = new Map<string, { place: Place; type: string; area: string }>();
+  let searches = 0, added = 0;
   return [
     tool({
       name: 'list_leads', description: 'Open leads in the pipeline, newest first, with the drafts already written for them.', inputSchema: z.object({}),
       run: async () => {
         const [leads, drafts] = await Promise.all([
           // Contact details stay out, because the free AI service may keep what it reads.
-          db.from('leads').select('id, name, company, website, interest, stage, value, score, score_reason, notes, created_at').in('stage', ['new', 'contacted', 'proposal']).order('created_at', { ascending: false }).limit(RECENT),
+          db.from('leads').select('id, name, company, website, interest, stage, value, score, score_reason, notes, created_at, email, phone').in('stage', ['new', 'contacted', 'proposal']).order('created_at', { ascending: false }).limit(RECENT),
           db.from('work_items').select('lead_id, title, status, feedback, created_at').eq('agent_id', 'sales').order('created_at', { ascending: false }).limit(RECENT),
         ]);
-        return out({ leads: must(leads), past_drafts: must(drafts) });
+        return out({ leads: must(leads).map(({ email, phone, ...l }) => ({ ...l, has_contact: hasContact({ email, phone }), standing: verdict({ ...l, email, phone })?.label ?? 'Not scored' })), past_drafts: must(drafts) });
       },
     }),
     tool({
-      name: 'score_lead', description: 'Saves a score from 0 to 100 with a one-line reason.',
-      inputSchema: z.object({ lead_id: uuid, score: z.number().int().min(0).max(100), reason: z.string().max(300) }),
-      run: async ({ lead_id, score, reason }) => {
-        must(await db.from('leads').update({ score, score_reason: reason }).eq('id', lead_id).select('id').single());
-        return out({ saved: true });
+      name: 'find_businesses', description: `Searches a free public map for businesses of one type in one city. Coverage is partial, and a missing website may only be missing from the map. At most ${SEARCHES} searches for each run.`,
+      inputSchema: z.object({ type: z.string().min(2).max(60).describe('For example: Dentists'), city: z.string().min(2).max(100) }),
+      run: async ({ type, city }) => {
+        if (++searches > SEARCHES) throw new Error('That is enough searches for this run. Work with what you found.');
+        const { area, places } = await findPlaces(type, city);
+        for (const place of places) found.set(place.id, { place, type, area });
+        // Contact details stay out here too. They are added when the lead is saved.
+        return out({ area, businesses: places.slice(0, RECENT).map((p) => ({ business_id: p.id, name: p.name, website: p.website, address: p.address, has_phone: Boolean(p.phone), has_email: Boolean(p.email) })) });
+      },
+    }),
+    tool({
+      name: 'add_found_lead', description: `Saves a business from find_businesses as a new lead, with its contact details. At most ${NEW_LEADS} for each run.`,
+      inputSchema: z.object({ business_id: z.string().max(60), interest: z.string().max(200).describe('The agency service that may fit') }),
+      run: async ({ business_id, interest }) => {
+        const hit = found.get(business_id);
+        if (!hit) throw new Error('Use a business_id that find_businesses returned.');
+        const row = placeLead(hit.place, hit.type, hit.area, daysAgo(0));
+        if (must(await db.from('leads').select('id').eq('company', row.company).limit(1)).length) return out({ saved: false, reason: 'This business is already a lead.' });
+        if (added >= NEW_LEADS) throw new Error('That is enough new leads for this run.');
+        const { id } = must(await db.from('leads').insert({ ...row, interest }).select('id').single());
+        added++;
+        return out({ saved: true, lead_id: id });
+      },
+    }),
+    tool({
+      name: 'check_lead_website', description: 'Opens the first page of a lead\'s website and saves the problems it finds in the lead\'s notes. It reads the page code only, so it cannot judge design or speed.',
+      inputSchema: z.object({ lead_id: uuid }),
+      run: async ({ lead_id }) => {
+        const { ids } = await checkLeadSite(db, lead_id, daysAgo(0));
+        return out({ found: ids.map((id) => ({ problem: FINDINGS[id].label, service: FINDINGS[id].service })) });
+      },
+    }),
+    tool({
+      name: 'score_lead', description: `Scores a lead by the agency's standard. Pick 0, 1 or 2 for each part, and pick 0 when you do not know. ${PARTS.map((p) => `${p.id}: ${p.levels.map((l, i) => `${i} = ${l}`).join('; ')}`).join('. ')}.`,
+      inputSchema: z.object({ lead_id: uuid, need: level, pay: level, reach: level, fit: level, timing: level, reason: z.string().max(300).describe('One line: the evidence') }),
+      run: async ({ lead_id, reason, ...levels }) => {
+        const lead = must(await db.from('leads').select('email, phone').eq('id', lead_id).single());
+        const row = scoreLead({ ...levels, reach: hasContact(lead) ? levels.reach : 0 }, reason);
+        must(await db.from('leads').update(row).eq('id', lead_id).select('id').single());
+        return out({ saved: true, score: row.score, standing: verdict({ ...row, ...lead } as Parameters<typeof verdict>[0]) });
       },
     }),
     tool({

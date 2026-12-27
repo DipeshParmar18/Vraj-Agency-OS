@@ -9,6 +9,8 @@ import { zipSync, strToU8 } from 'fflate';
 import { readSkills } from '../src/lib/skills.js';
 import { decrypt, encrypt, internalAuth } from '../server/crypto.js';
 import { clarityTotals } from '../server/clarity.js';
+import { firstMessage, noteCheck, readCheck, readLevels, scoreLead, verdict } from '../shared/sales.js';
+import { inspect } from '../server/site-check.js';
 import { assertAllowedUrl, isPublicIp, summarizeHtml } from '../server/web-page.js';
 import { as, createDb, SECRET_KEY, supabaseFetch } from './fake-supabase.js';
 
@@ -105,6 +107,106 @@ afterEach(async () => { while (background.length) await background.shift(); });
 
 const post = (body: unknown, cookie = signedIn) => new Request('https://app.test/api/x', { method: 'POST', headers: { cookie }, body: JSON.stringify(body) });
 const settle = async () => { while (background.length) await background.shift(); };
+
+describe('qualifying leads', () => {
+  const all = (n: number) => ({ need: n, pay: n, reach: n, fit: n, timing: n });
+  const of = (levels: any, contact = true) => ({ ...scoreLead(levels, 'Note'), email: contact ? 'a@b.co' : '', phone: '' });
+
+  it('scores to 100, reads the levels back, and needs a contact and a need', () => {
+    expect(scoreLead(all(2)).score).toBe(100);
+    expect(scoreLead(all(0)).score).toBe(0);
+    expect(readLevels(scoreLead({ ...all(1), pay: 2 }, 'Runs ads. Two shops.').score_reason)).toEqual({ levels: { ...all(1), pay: 2 }, note: 'Runs ads. Two shops.' });
+    expect(readLevels('Quick decision.')).toBeNull();
+    expect(verdict(of(all(2)))?.id).toBe('qualified');
+    expect(verdict(of(all(1)))?.id).toBe('nurture');
+    expect(verdict(of(all(0)))?.id).toBe('skip');
+    expect(verdict(of(all(2), false))?.id).toBe('missing');
+    expect(verdict(of({ ...all(2), need: 0 }))?.id).toBe('missing');
+    expect(verdict({ score: null, score_reason: '', email: '', phone: '' })).toBeNull();
+  });
+
+  it('finds problems in a page, and keeps one check in the notes', () => {
+    const good = `<html><head><title>T</title><meta name="description" content="d"><meta name="viewport" content="w"><script src="https://www.googletagmanager.com/gtm.js"></script></head><body><h1>Hi</h1><a href="tel:1">Call</a></body></html>`;
+    expect(inspect(good)).toEqual([]);
+    expect(inspect('<html><body><p>Old page</p></body></html>')).toEqual(['mobile', 'contact', 'title', 'description', 'heading', 'tracking']);
+    expect(inspect('<title>App</title><div id="root"></div><script src="a.js"></script>')).not.toContain('contact');
+    expect(inspect(good.replace('</head>', '<meta name="robots" content="noindex"></head>'))).toEqual(['hidden']);
+    const once = noteCheck('Met at a fair.', ['mobile', 'tracking'], '2026-12-01');
+    expect(readCheck(once)).toEqual({ date: '2026-12-01', ids: ['mobile', 'tracking'] });
+    const twice = noteCheck(once, [], '2026-12-05');
+    expect(twice).toContain('Met at a fair.');
+    expect(twice.match(/Website check/g)).toHaveLength(1);
+    expect(readCheck(twice)).toEqual({ date: '2026-12-05', ids: [] });
+    expect(firstMessage({ name: 'A', company: 'A', website: 'https://a.co', notes: twice }, 'Us')).toBeNull();
+    expect(firstMessage({ name: 'A', company: 'A', website: 'https://a.co', notes: once }, 'Us')?.body).toContain('phone screens');
+  });
+
+  it('checks a lead only for the owner, and scores by the standard for the Sales agent', async () => {
+    const { POST } = await import('../api/site-check.js');
+    const [{ id }] = await as(pg, server, "insert into leads (name, website) values ('Check me', 'https://www.facebook.com/checkme') returning id");
+    expect((await POST(post({ lead_id: id, today: '2026-12-27' }, 'none=1'))).status).toBe(401);
+    expect((await POST(post({ lead_id: id, today: '2026-12-27' }))).status).toBe(200);
+    expect((await as(pg, server, `select notes from leads where id = '${id}'`))[0].notes).toBe('Website check on 2026-12-27: Only a social media page.');
+    const { salesTools } = await import('../server/tools.js');
+    const tools = salesTools({ db: adminDb(), agentId: 'sales', client: null }) as any[];
+    const result = JSON.parse(await tools.find((t) => t.name === 'score_lead').run({ lead_id: id, ...all(2), reason: 'Busy page' }));
+    expect(result).toMatchObject({ score: 80, standing: { id: 'missing' } }); // no contact, so no points for reach
+    await as(pg, server, `update leads set website = 'https://127.0.0.1/' where id = '${id}'`);
+    expect((await POST(post({ lead_id: id, today: '2026-12-27' }))).status).toBe(422);
+    await as(pg, server, `delete from leads where id = '${id}'`);
+  });
+});
+
+describe('finding businesses', () => {
+  const city = [{ lat: '23.02', lon: '72.57', display_name: 'Ahmedabad, Gujarat, India', boundingbox: ['22.9', '23.1', '72.4', '72.7'] }];
+  const elements = [
+    { type: 'node', id: 1, tags: { name: 'Quiet Dental' } },
+    { type: 'way', id: 2, tags: { name: 'Bright Dental', phone: '+91 1; +91 2', website: 'javascript:alert(1)', 'contact:email': 'hi@bright.example', 'addr:street': 'Ring Road' } },
+    { type: 'node', id: 3, tags: { name: 'bright dental', phone: '+91 1' } },
+    { type: 'node', id: 4 },
+  ];
+  const search = async (body: object, cookie?: string) => (await import('../api/places.js')).POST(post(body, cookie));
+  let queries: string[] = [];
+  beforeEach(() => { queries = []; google = (url, body) => (url.includes('nominatim') ? city : (queries.push(body.data), { elements })); });
+  afterEach(() => { google = () => { throw new Error('unexpected Google call'); }; });
+
+  it('lists each business once, best contact details first, and drops unsafe links', async () => {
+    const r = await (await search({ type: 'dentists', city: 'Ahmedabad' })).json();
+    expect(r).toMatchObject({ area: 'Ahmedabad', more: false });
+    expect(r.places.map((p: any) => p.name)).toEqual(['Bright Dental', 'Quiet Dental']);
+    expect(r.places[0]).toMatchObject({ phone: '+91 1', email: 'hi@bright.example', website: '', address: 'Ring Road' });
+    expect(queries[0]).toContain('["amenity"="dentist"]');
+  });
+
+  it('needs a sign-in, keeps typed text out of the query, and explains problems', async () => {
+    expect((await search({ type: 'Dentists', city: 'Ahmedabad' }, 'none=1')).status).toBe(401);
+    expect(queries).toHaveLength(0);
+    await search({ type: 'solar"];out;["', city: 'Ahmedabad' });
+    expect(queries[0]).toContain('["name"~"solar.*out",i]');
+    google = () => [];
+    expect((await search({ type: 'Dentists', city: 'Nowhere' })).status).toBe(404);
+    google = (url) => (url.includes('nominatim') ? city : new Response('no', { status: 400 }));
+    expect(await (await search({ type: 'Dentists', city: 'Ahmedabad' })).json()).toMatchObject({ error: expect.stringContaining('busy') });
+    let tries = 0;
+    google = (url) => (url.includes('nominatim') ? city : tries++ ? { elements } : new Response('busy', { status: 504 }));
+    expect((await (await search({ type: 'Dentists', city: 'Ahmedabad' })).json()).places).toHaveLength(2);
+  });
+
+  it('lets the Sales agent save a found business once, without seeing its contact details', async () => {
+    const { salesTools } = await import('../server/tools.js');
+    const tools = salesTools({ db: adminDb(), agentId: 'sales', client: null }) as any[];
+    const run = (name: string, input: object) => tools.find((t) => t.name === name).run(input);
+    const seen = await run('find_businesses', { type: 'Dentists', city: 'Ahmedabad' });
+    expect(seen).toContain('Bright Dental');
+    expect(seen).not.toContain('+91 1');
+    expect(await run('add_found_lead', { business_id: 'way/2', interest: 'SEO' })).toContain('"saved":true');
+    expect(await run('add_found_lead', { business_id: 'way/2', interest: 'SEO' })).toContain('already a lead');
+    await expect(run('add_found_lead', { business_id: 'way/99', interest: 'SEO' })).rejects.toThrow();
+    const saved = await as(pg, server, "select phone, interest, notes from leads where company = 'Bright Dental'");
+    expect(saved).toMatchObject([{ phone: '+91 1', interest: 'SEO', notes: expect.stringContaining('OpenStreetMap') }]);
+    await as(pg, server, "delete from leads where company = 'Bright Dental'");
+  });
+});
 
 describe('secrets', () => {
   it('round-trips, and rejects tampering or a different row', () => {
