@@ -1,5 +1,5 @@
 import { Bot, CheckCheck, Handshake, LayoutDashboard, ListTodo, LogOut, Menu, MessageCircle, Moon, Plug, Settings as Cog, Sun, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation, Link } from 'react-router';
 import { useAi } from './lib/auth.js';
 import { setCurrency } from './lib/format.js';
@@ -12,7 +12,7 @@ import { Clients } from './pages/Clients.js';
 import { Home } from './pages/Home.js';
 import { Integrations } from './pages/Integrations.js';
 import { Jarvis } from './pages/Jarvis.js';
-import { Sales } from './pages/Sales.js';
+import { AllLeads, FindLeads, FollowUps, Messages, Qualified, Sales } from './pages/Sales.js';
 import { SalesLead } from './pages/SalesLead.js';
 import { Settings } from './pages/Settings.js';
 import { Tasks } from './pages/Tasks.js';
@@ -23,6 +23,11 @@ const LINKS = [
   ['/', 'Command center', LayoutDashboard], ['/jarvis', 'Jarvis', MessageCircle], ['/approvals', 'Approvals', CheckCheck],
   ['/clients', 'Clients', Users], ['/sales', 'Sales', Handshake], ['/tasks', 'Tasks', ListTodo],
   ['/team', 'AI team', Bot], ['/integrations', 'Integrations', Plug], ['/settings', 'Settings', Cog],
+] as const;
+
+const SALES = [
+  ['/sales/find', 'Find leads'], ['/sales/leads', 'All leads'], ['/sales/qualified', 'Qualified'],
+  ['/sales/messages', 'Messages'], ['/sales/follow-ups', 'Follow-ups'],
 ] as const;
 
 const Brand = () => <div className="brand"><img src="/icon.svg" alt="" /><span>Vraj Digital Marketing Ai Agency</span></div>;
@@ -66,9 +71,11 @@ function Shell() {
         <nav className={`side ${open ? 'open' : ''}`} aria-label="Main">
           <Brand />
           {LINKS.map(([to, label, Icon]) => (
-            <NavLink key={to} to={to} end={to === '/'} className="nav"><Icon size={18} aria-hidden />{to === '/jarvis' ? agentName('jarvis') : label}
+            <Fragment key={to}><NavLink to={to} end={to === '/' || to === '/sales'} className="nav" onClick={() => setOpen(false)}><Icon size={18} aria-hidden />{to === '/jarvis' ? agentName('jarvis') : label}
               {to === '/approvals' && Boolean(pending.data?.length) && <span className="count">{pending.data!.length}<span className="sr"> waiting</span></span>}
             </NavLink>
+              {to === '/sales' && <div className="subnav" role="group" aria-label="Sales">{SALES.map(([sub, name]) => <NavLink key={sub} to={sub} className="nav" onClick={() => setOpen(false)}>{name}</NavLink>)}</div>}
+            </Fragment>
           ))}
           <div className="foot">
             <button className="nav" onClick={flip}>{theme === 'dark' ? <Sun size={18} aria-hidden /> : <Moon size={18} aria-hidden />}{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
@@ -84,7 +91,12 @@ function Shell() {
               <Route path="clients" element={<Clients />} />
               <Route path="clients/:id/:tab?" element={<ClientDetail />} />
               <Route path="sales" element={<Sales />} />
-              <Route path="sales/:id" element={<SalesLead />} />
+              <Route path="sales/find" element={<FindLeads />} />
+              <Route path="sales/leads" element={<AllLeads />} />
+              <Route path="sales/leads/:id" element={<SalesLead />} />
+              <Route path="sales/qualified" element={<Qualified />} />
+              <Route path="sales/messages" element={<Messages />} />
+              <Route path="sales/follow-ups" element={<FollowUps />} />
               <Route path="leads" element={<Navigate to="/sales" replace />} />
               <Route path="tasks" element={<Tasks />} />
               <Route path="team" element={<Team />} />

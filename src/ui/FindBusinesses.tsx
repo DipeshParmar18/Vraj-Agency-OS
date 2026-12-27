@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { BUSINESS_TYPES, placeLead, type Place, type PlaceSearch } from '../../shared/places.js';
 import { api, refresh, store } from '../lib/store.js';
 import type { Lead } from '../lib/types.js';
-import { Empty, Field, Form, Modal, Notice, Tag, toast } from './bits.js';
+import { Empty, Field, Form, Notice, Panel, Tag, toast } from './bits.js';
 
 /** Free places to look when the map has little. These open in a new tab, and good ones are added by hand. */
 const ELSEWHERE = [
@@ -13,15 +13,15 @@ const ELSEWHERE = [
 
 const same = (s: string) => s.trim().toLowerCase();
 
-export function FindBusinesses({ leads, onClose }: { leads: Lead[]; onClose: () => void }) {
+export function FindBusinesses({ leads }: { leads: Lead[] }) {
   const [found, setFound] = useState<PlaceSearch & { type: string; city: string }>();
   const [picked, setPicked] = useState<string[]>([]);
   const saved = new Set(leads.flatMap((l) => [same(l.name), same(l.company)]));
   const isSaved = (p: Place) => saved.has(same(p.name));
   const flip = (id: string) => setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]));
   return (
-    <Modal title="Find businesses" onClose={onClose}>
-      <div className="stack">
+    <Panel title="Search for businesses">
+      <div className="pad stack">
         <Form submit="Search" onSubmit={async (d) => {
           const result = await api<PlaceSearch>('places', { type: d.type, city: d.city });
           setPicked([]); setFound({ ...result, type: d.type, city: d.city });
@@ -63,6 +63,6 @@ export function FindBusinesses({ leads, onClose }: { leads: Lead[]; onClose: () 
         {found && <div className="row small"><span className="muted">Look for more, free:</span>{ELSEWHERE.map(([label, url]) => <a key={label} href={url(found.type, found.city)} target="_blank" rel="noopener noreferrer">{label}</a>)}</div>}
         <Notice>Free business details from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>. Some businesses will be missing.</Notice>
       </div>
-    </Modal>
+    </Panel>
   );
 }

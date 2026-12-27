@@ -23,7 +23,7 @@ export function SalesLead() {
   if (!lead) return <Empty title="This lead was not found."><Link className="btn" to="/sales">Go to Sales</Link></Empty>;
   return (
     <>
-      <Link to="/sales" className="btn plain" style={{ justifySelf: 'start' }}><ArrowLeft size={16} aria-hidden />Sales</Link>
+      <Link to="/sales/leads" className="btn plain" style={{ justifySelf: 'start' }}><ArrowLeft size={16} aria-hidden />All leads</Link>
       <Head title={lead.name} actions={<button className="btn" onClick={() => setEditing(true)}><Pencil size={15} aria-hidden />Edit details</button>}>
         {[lead.company !== lead.name && lead.company, lead.phone, lead.email, lead.interest].filter(Boolean).join(', ') || 'No contact details yet'}
       </Head>
@@ -33,7 +33,7 @@ export function SalesLead() {
       <Score key={`${lead.score_reason}|${lead.notes}|${hasContact(lead)}`} lead={lead} />
       <Message key={lead.notes} lead={lead} />
       {lead.notes && <Panel title="Notes"><p className="pad" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{lead.notes}</p></Panel>}
-      {editing && <LeadForm lead={lead} onClose={() => setEditing(false)} onDeleted={() => go('/sales')} />}
+      {editing && <LeadForm lead={lead} onClose={() => setEditing(false)} onDeleted={() => go('/sales/leads')} />}
     </>
   );
 }
@@ -103,7 +103,7 @@ function Message({ lead }: { lead: Lead }) {
   return (
     <Panel title="3. First message">
       <div className="pad stack">
-        {lead.stage !== 'new' ? <p className="muted">You already contacted this lead. Follow-ups are on the Sales page.</p>
+        {lead.stage !== 'new' ? <p className="muted">You already contacted this lead. Look in <Link to="/sales/follow-ups">Follow-ups</Link>.</p>
           : !start ? <p className="muted">Check the website first. The message is built from what the check finds, so it never claims something untrue.{readCheck(lead.notes) && ' This check found no problem, so write your own message.'}</p>
           : <>
             {!ready && <Notice tone="warn">This lead is not qualified yet. It is better to finish the score first.</Notice>}
