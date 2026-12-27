@@ -4,7 +4,7 @@ import { HttpError } from './env.js';
 // Both services are free and need no key. The main Overpass server (overpass-api.de) is not for apps like this one,
 // so the search uses Private.coffee, which allows any project. Search only when someone asks.
 const HEADERS = { 'User-Agent': 'agency-lead-finder/1.0', 'Accept-Language': 'en' };
-const MOST = 100;
+const MOST = 300;
 /** Half the width of the widest area searched, in degrees: about 25 km. */
 const REACH = 0.23;
 
@@ -66,7 +66,7 @@ export async function findPlaces(type: string, city: string): Promise<PlaceSearc
   const [south, north, west, east] = (place.boundingbox as string[]).map(Number);
   const box = [Math.max(south, lat - REACH), Math.max(west, lon - REACH), Math.min(north, lat + REACH), Math.min(east, lon + REACH)];
   if (!box.every(Number.isFinite)) throw new HttpError(503, 'The free map service gave an answer that could not be read. Try again.');
-  const query = `[out:json][timeout:30][bbox:${box.join()}];(${wanted.map((f) => `nwr${f};`).join('')});out tags 500;`;
+  const query = `[out:json][timeout:30][bbox:${box.join()}];(${wanted.map((f) => `nwr${f};`).join('')});out tags 2000;`;
   const found = await read('overpass', 'https://overpass.private.coffee/api/interpreter', { method: 'POST', body: new URLSearchParams({ data: query }) });
   // A search that ran out of time still answers, with a remark in place of results.
   if (found.remark && !found.elements?.length) throw new HttpError(503, 'That search took too long. Try a smaller area.');
