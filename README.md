@@ -115,7 +115,7 @@ They read data, read pages on the client's own website, find businesses on OpenS
 
 They cannot search the web, change ad accounts, publish to websites or send messages. After you approve a draft, you put it live and mark it as done.
 
-The **Sales** page works without an AI: find businesses on a free map, check a website, score the lead, and start from a ready first message. A lead is qualified at 70 or more out of 100, and only with a contact and a need. The standard is in `shared/sales.ts`.
+The **Sales** section works without an AI: find businesses on a free map, check a website, score the lead, and start from a ready first message. A lead is qualified at 70 or more out of 100, and only with a contact and a need. The standard is in `shared/sales.ts`.
 
 Meta Ads has no data connection yet. That agent works from the brief and the website.
 
