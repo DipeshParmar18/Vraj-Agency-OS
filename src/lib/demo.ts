@@ -1,6 +1,7 @@
 import { noteCheck, scoreLead } from '../../shared/sales.js';
 import { AGENTS, agentById } from '../../shared/agents.js';
 import { compare, daysAgo, type MetricRow } from '../../shared/metrics.js';
+import { DEAL_DEFAULTS, demoBusiness, demoDeals, demoIssue } from './demo-deals.js';
 import type { JarvisEvent, Store } from './store.js';
 import type { Client, Goal, Job, Lead, Task, WorkItem } from './types.js';
 
@@ -79,7 +80,8 @@ for (let d = 62; d >= 1; d--) {
 const google = id();
 const tables: Record<string, Record<string, any>[]> = {
   clients, goals, tasks, leads, work_items: work, agent_jobs: jobs, metric_daily: metrics as never,
-  settings: [{ id: true, currency: 'INR', timezone: 'Asia/Kolkata', daily_ai_requests: 450, daily_claude_requests: 0, schedules_enabled: true, house_rules: '' }],
+  settings: [{ id: true, currency: 'INR', timezone: 'Asia/Kolkata', daily_ai_requests: 450, daily_claude_requests: 0, schedules_enabled: true, house_rules: '', ...demoBusiness }],
+  ...demoDeals({ solar: clients[0], dental: clients[1], home: clients[2] }, leads),
   agent_settings: AGENTS.map((a) => ({ agent_id: a.id, enabled: true, instructions: '', name: '', avatar: '', ai: 'gemini', schedule: a.id === 'jarvis' || a.id === 'sales' ? 'daily' : a.id === 'meta_ads' || a.id === 'web' ? 'off' : 'weekly' })),
   agent_skills: [{ id: id(), agent_id: 'google_ads', title: 'Sample: negative keyword checklist', content: '1. Look at the last 30 days of search terms.\n2. List every term with spend and no conversions.\n3. Suggest phrase match unless one exact search is the problem.\n4. Never block a term that contains the client\'s brand name.', enabled: true, created_at: ago(50) }],
   conversations: [], messages: [], audit_log: [],
@@ -96,14 +98,14 @@ export const demoStore: Store = {
     return structuredClone(q.limit ? rows.slice(0, q.limit) : rows);
   },
   async insert(table, row) {
-    const defaults = table === 'leads' ? { score: null, score_reason: '', stage: 'new' } : table === 'tasks' ? { status: 'open', created_by: 'owner' } : {};
+    const defaults = table === 'leads' ? { score: null, score_reason: '', stage: 'new' } : table === 'tasks' ? { status: 'open', created_by: 'owner' } : DEAL_DEFAULTS[table] ?? {};
     const full = { id: id(), created_at: new Date().toISOString(), ...defaults, ...row };
     tables[table].push(full);
     return structuredClone(full);
   },
   async update(table, match, patch) {
     const done = 'status' in patch && table === 'tasks' ? { done_at: patch.status === 'done' ? new Date().toISOString() : null } : {};
-    for (const r of tables[table]) if (matches(r, match)) Object.assign(r, patch, done);
+    for (const r of tables[table]) if (matches(r, match)) Object.assign(r, table === 'invoices' ? demoIssue(r, patch, tables) : patch, done);
   },
   async remove(table, rowId) {
     tables[table] = tables[table].filter((r) => r.id !== rowId);

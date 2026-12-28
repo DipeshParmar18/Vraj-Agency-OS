@@ -4,7 +4,7 @@ import type { AuditRow, Settings as Row } from '../lib/types.js';
 import { Empty, Field, Form, Head, Loading, Notice, Panel, toast } from '../ui/bits.js';
 
 const VERB: Record<string, string> = { insert: 'Added', update: 'Changed', delete: 'Deleted' };
-const THING: Record<string, string> = { clients: 'client', leads: 'lead', work_items: 'draft', agent_settings: 'agent', agent_skills: 'skill', settings: 'settings', connections: 'connection', client_sources: 'data source' };
+const THING: Record<string, string> = { clients: 'client', leads: 'lead', work_items: 'draft', agent_settings: 'agent', agent_skills: 'skill', settings: 'settings', connections: 'connection', client_sources: 'data source', proposals: 'proposal', agreements: 'agreement', invoices: 'invoice', payments: 'payment of' };
 
 export function Settings() {
   const { data } = useTable<Row>('settings');

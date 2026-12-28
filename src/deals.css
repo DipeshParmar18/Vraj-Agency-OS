@@ -1,0 +1,38 @@
+/* From a lead to the final payment */
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.steps a { display: grid; grid-template-columns: 34px 44px minmax(0, 1fr) auto 18px; align-items: center; gap: 14px; padding: 13px 18px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
+.steps li:last-child a { border-bottom: 0; } .steps a:hover { background: var(--sunken); }
+.steps .n { color: var(--muted); font-weight: 600; text-align: center; } .steps b { display: block; font-weight: 600; }
+.lines { display: grid; gap: 10px; }
+.line { display: grid; grid-template-columns: minmax(0, 1fr) 76px 130px auto auto; gap: 8px; align-items: center; }
+.line .check { min-height: 40px; white-space: nowrap; }
+.lines.once .line { grid-template-columns: minmax(0, 1fr) 76px 130px auto; }
+.sums { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 5px 28px; } .sums > :nth-child(even) { text-align: right; } .sums .all { font-weight: 650; font-size: 17px; }
+.ticks { list-style: none; margin: 0; padding: 6px 18px 12px; }
+.ticks label { display: flex; gap: 12px; align-items: flex-start; padding: 9px 0; cursor: pointer; } .ticks input { margin-top: 2px; } .ticks .done b { color: var(--muted); text-decoration: line-through; } .ticks b { font-weight: 560; display: block; }
+
+.list .grow span { overflow-wrap: anywhere; }
+
+/* Paper: always light, also in dark mode, because it goes to a client */
+.papertools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; max-width: 800px; margin: 0 auto; padding: 18px 16px; }
+.paper { --paper-line: #d9dee6; --paper-muted: #55617a; background: #fff; color: #0f1729; color-scheme: light; max-width: 800px; margin: 0 auto 60px; padding: 52px 56px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; overflow-wrap: anywhere; }
+.paper h1 { font-size: 25px; } .paper h2 { font-size: 15px; margin-bottom: 6px; } .paper .muted { color: var(--paper-muted); } .paper .pre { white-space: pre-wrap; }
+.paper .from { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; } .paper .from img { width: 58px; height: 58px; } .paper .from > div:first-child { display: flex; gap: 14px; align-items: center; } .paper .from > div:last-child { text-align: right; }
+.paper .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.paper table { width: 100%; border-collapse: collapse; } .paper th { font-size: 13px; color: var(--paper-muted); font-weight: 560; text-align: left; } .paper th, .paper td { padding: 9px 8px 9px 0; border-bottom: 1px solid var(--paper-line); vertical-align: top; } .paper .r { text-align: right; padding-right: 0; white-space: nowrap; }
+.paper ul { padding-left: 18px; } .paper .pay { display: flex; gap: 22px; align-items: center; } .paper .pay svg { width: 124px; height: 124px; flex: none; }
+.paper .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 30px; } .paper .sign > div { border-top: 1px solid #0f1729; padding-top: 7px; }
+.paper section, .paper tr, .paper .sign { break-inside: avoid; } .paper section.long { break-inside: auto; }
+
+@media (max-width: 820px) {
+  .steps a { grid-template-columns: 22px 40px minmax(0, 1fr) auto; gap: 11px; padding: 12px 14px; } .steps a > svg { display: none; }
+  .line, .lines.once .line { grid-template-columns: 70px minmax(0, 1fr) auto; padding-bottom: 12px; border-bottom: 1px solid var(--line); } .line > :first-child { grid-column: 1 / -1; } .line .check { grid-column: 1 / 3; } .line .btn { grid-column: 3; }
+  .lines.once .line .btn { grid-column: auto; }
+  .list > a > .lucide-arrow-right { display: none; } .list > a { gap: 10px; }
+  .paper { padding: 26px 20px; border-radius: 0; } .paper .sides { gap: 16px; }
+}
+@media print {
+  @page { margin: 16mm 15mm; }
+  body { background: #fff; } .papertools, .demo { display: none; }
+  .paper { border: 0; padding: 0; margin: 0; max-width: none; } * { print-color-adjust: exact; }
+}

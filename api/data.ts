@@ -9,6 +9,7 @@ const ALL: Op[] = ['list', 'insert', 'update', 'remove'];
 // What the app's pages may do. Saved keys and sign-in records are left out on purpose.
 const ACCESS = new Map<string, Op[]>(Object.entries({
   clients: ALL, goals: ALL, leads: ALL, tasks: ALL, agent_skills: ALL,
+  meetings: ALL, proposals: ALL, agreements: ALL, checklist_items: ALL, reports: ALL, invoices: ALL, payments: ['list', 'insert', 'remove'],
   settings: EDIT, agent_settings: EDIT, work_items: EDIT,
   conversations: ['list', 'remove'],
   agent_jobs: VIEW, messages: VIEW, connections: VIEW, client_sources: VIEW, metric_daily: VIEW, audit_log: VIEW,
