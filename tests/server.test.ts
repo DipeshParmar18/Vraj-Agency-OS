@@ -2,6 +2,10 @@ import type { PGlite } from '@electric-sql/pglite';
 import { randomBytes } from 'node:crypto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clientHealth } from '../shared/health.js';
+import { agentById } from '../shared/agents.js';
+import { scorecard } from '../shared/scorecard.js';
+import { starterTasks } from '../shared/tasks.js';
+import { clientInsights } from '../src/lib/insights.js';
 import { compare, daysAgo } from '../shared/metrics.js';
 import { startSession } from '../server/session.js';
 import { adminDb } from '../server/http.js';
@@ -465,6 +469,22 @@ describe('agents', () => {
     expect(await as(pg, server, "select id from agent_jobs where trigger = 'jarvis' and status = 'done'")).toHaveLength(1);
   });
 
+  it('lets Jarvis assign a task, read the scorecards and switch an agent off, but not switch himself off', async () => {
+    const { POST } = await import('../api/jarvis.js');
+    gemini = [
+      use('create_task', { client_id: clientId, agent_id: 'seo', title: 'Write the SEO plan', due_date: '2020-01-01' }),
+      use('get_team_scorecards', {}), use('set_agent', { agent_id: 'web', enabled: false }), use('set_agent', { agent_id: 'jarvis', enabled: false }), say('Done.'),
+    ];
+    expect(await (await POST(post({ conversation_id: null, message: 'Manage the team' }))).text()).toContain('Done.');
+    expect(await as(pg, server, "select agent_id, status, created_by from tasks where title = 'Write the SEO plan'")).toEqual([{ agent_id: 'seo', status: 'open', created_by: 'jarvis' }]);
+    const cards = JSON.stringify(sent[2].contents);
+    expect(cards).toContain('tasks_on_time_percent');
+    expect(cards).toMatch(/seo[^}]*overdue\\*":1/);
+    expect(await as(pg, server, "select agent_id from agent_settings where not enabled")).toEqual([{ agent_id: 'web' }]);
+    await as(pg, server, "update agent_settings set enabled = true");
+    await as(pg, server, "delete from tasks where title = 'Write the SEO plan'");
+  });
+
   it('uses Claude only for the agents picked, only when allowed, and only up to the limit', async () => {
     const { POST } = await import('../api/jarvis.js');
     const chat = async () => (await POST(post({ conversation_id: null, message: 'Hi' }))).text();
@@ -565,5 +585,36 @@ describe('agents', () => {
     expect(await res.json()).toEqual({ synced: 1, queued: 1 });
     await settle();
     expect((await as(pg, server, "select result from agent_jobs where agent_id = 'jarvis'"))[0].result).toBe('All quiet today.');
+  });
+});
+
+describe('scorecards, insights and starter tasks', () => {
+  const task = (o: object) => ({ agent_id: 'google_ads', client_id: 'c', status: 'open', due_date: null, ...o });
+  const draft = (status: string, decided_at: string | null = '2026-12-20T10:00:00Z') => ({ agent_id: 'google_ads', client_id: 'c', status, decided_at });
+  const goal = (source: string, current: number | null) => ({ client_id: 'c', source, metric: 'conversions', target: 100, current });
+  const card = (d: Partial<Parameters<typeof scorecard>[1]>) => scorecard(agentById('google_ads')!, { goals: [], tasks: [], drafts: [], ...d }, '2026-12-28', '2026-11-28T00:00:00Z');
+
+  it('weighs goals 60, on time 20 and approved 20', () => {
+    const c = card({
+      goals: [goal('google_ads', 50), goal('gsc', 1)],
+      tasks: [task({ status: 'done', due_date: '2026-12-10', done_at: '2026-12-09T08:00:00Z' }), task({ due_date: '2026-12-01' }), task({ agent_id: 'seo', due_date: '2026-12-01' })],
+      drafts: [draft('applied'), draft('approved'), draft('approved'), draft('rejected'), draft('pending', null), draft('rejected', '2026-01-01T00:00:00Z')],
+    });
+    expect(c).toMatchObject({ score: 55, onTarget: 0, openTasks: 1, overdue: 1, onTime: 0.5, approved: 0.75, waiting: 1, decided: 4 });
+  });
+  it('gives no score without data, and leaves out missing parts', () => {
+    expect(card({}).score).toBeNull();
+    expect(card({ goals: [goal('google_ads', null)], tasks: [task({})] }).score).toBeNull();
+    expect(card({ drafts: [draft('approved')] }).score).toBe(100);
+  });
+  it('lists what a client needs, most urgent first', () => {
+    const client = { id: 'c', name: 'X', brief: '' } as any;
+    const found = clientInsights({ client, tasks: [task({ title: 'Audit', due_date: '2026-12-01' })] as any, goals: [], sources: [], waiting: 2, today: '2026-12-28' });
+    expect(found.map((i) => i.title)).toEqual(['1 task overdue', '2 drafts waiting for you', 'No client brief', 'No data connected']);
+  });
+  it('gives starter tasks to the agents whose service was bought', () => {
+    const rows = starterTasks('c', ['seo'], (n) => `day ${n}`);
+    expect(new Set(rows.map((r) => r.agent_id))).toEqual(new Set([null, 'seo']));
+    expect(rows.every((r) => r.client_id === 'c' && r.due_date)).toBe(true);
   });
 });

@@ -2,12 +2,13 @@ import { ArrowUp, ChevronRight, RefreshCw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAi } from '../lib/auth.js';
-import { when } from '../lib/format.js';
+import { SPECIALISTS } from '../../shared/agents.js';
+import { money, plural, today, when } from '../lib/format.js';
 import { useClientNames, useClients } from '../lib/hooks.js';
 import { api, refresh, useTable } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
-import type { Job, Task, WorkItem } from '../lib/types.js';
-import { AgentIcon, attempt, Empty, Head, HealthBar, Loading, Markdown, Panel, Tag } from '../ui/bits.js';
+import type { AgentSetting, Job, Lead, Task, WorkItem } from '../lib/types.js';
+import { AgentIcon, attempt, Empty, Head, HealthBar, Loading, Markdown, Panel, Stat, Tag } from '../ui/bits.js';
 import { byUrgency, TaskList } from '../ui/TaskList.js';
 
 export function Home() {
@@ -22,6 +23,10 @@ export function Home() {
   const jobs = useTable<Job>('agent_jobs', { order: 'created_at', limit: 30 });
   const briefings = useTable<Job>('agent_jobs', { eq: { agent_id: 'jarvis', status: 'done' }, order: 'created_at', limit: 1 });
   const tasks = useTable<Task>('tasks', { order: 'created_at' });
+  const leads = useTable<Lead>('leads', { order: 'created_at' });
+  const team = useTable<AgentSetting>('agent_settings');
+  const open = leads.data?.filter((l) => l.stage !== 'won' && l.stage !== 'lost') ?? [];
+  const late = tasks.data?.filter((t) => t.status !== 'done' && t.due_date && t.due_date < today()).length ?? 0;
   const briefing = briefings.data?.[0];
   const writing = jobs.data?.some((j) => j.agent_id === 'jarvis' && (j.status === 'queued' || j.status === 'running'));
   const top = [...pending.data ?? []].sort((a, b) => b.impact - a.impact || a.effort - b.effort).slice(0, 5);
@@ -31,7 +36,13 @@ export function Home() {
 
   return (
     <>
-      <Head title="Command center" />
+      <Head title="Dashboard">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</Head>
+      <div className="tiles">
+        <Stat to="/clients" label="Active clients" value={clients.data ? active.length : '…'} note={clients.data && `${money(active.reduce((n, c) => n + Number(c.monthly_value), 0))} a month`} />
+        <Stat to="/approvals" label="Waiting for your decision" value={pending.data?.length ?? '…'} note="Drafts from the AI team" />
+        <Stat to="/tasks" label="Tasks overdue" value={tasks.data ? late : '…'} tone={late ? 'bad' : ''} note={tasks.data && plural(tasks.data.filter((t) => t.status !== 'done').length, 'open task')} />
+        <Stat to="/sales" label="Open leads" value={leads.data ? open.length : '…'} note={leads.data && `${money(open.reduce((n, l) => n + Number(l.value), 0))} possible value`} />
+      </div>
       <section className="brief" aria-label={`Briefing from ${chief}`}>
         <span className={`orb ${writing ? 'busy' : ''}`} aria-hidden />
         <div className="stack">
@@ -46,6 +57,14 @@ export function Home() {
           <button className="btn primary icon" aria-label="Send" disabled={!ask.trim()}><ArrowUp size={18} /></button>
         </form>
       </section>
+
+      <Panel title="Your AI team" actions={<Link to="/team">All agents</Link>}>
+        <div className="crew">{SPECIALISTS.map((a) => {
+          const working = jobs.data?.some((j) => j.agent_id === a.id && (j.status === 'queued' || j.status === 'running')), waiting = pending.data?.filter((w) => w.agent_id === a.id).length ?? 0;
+          const off = team.data?.find((t) => t.agent_id === a.id)?.enabled === false;
+          return <Link key={a.id} to="/team"><AgentIcon id={a.id} /><div><b>{agentName(a.id)}</b><span className="muted small">{a.service}</span><span className={`state ${working ? 'info' : waiting ? 'warn' : ''}`}>{working ? 'Working now' : waiting ? plural(waiting, 'draft') + ' for you' : off ? 'Switched off' : ai ? 'Ready' : 'Waiting for AI'}</span></div></Link>;
+        })}</div>
+      </Panel>
 
       <div className="cols">
         <div className="stack" style={{ gap: 22 }}>

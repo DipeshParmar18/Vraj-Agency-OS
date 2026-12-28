@@ -1,25 +1,32 @@
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
+import { SPECIALISTS } from '../../shared/agents.js';
 import { useClientNames } from '../lib/hooks.js';
 import { useTable } from '../lib/store.js';
+import { useTeam } from '../lib/team.js';
 import type { Task } from '../lib/types.js';
 import { Empty, Head, Loading, Notice } from '../ui/bits.js';
 import { TaskForm } from '../ui/forms.js';
+import { TaskBoard } from '../ui/TaskBoard.js';
 import { byUrgency, TaskList } from '../ui/TaskList.js';
 
 export function Tasks() {
   const { data, error } = useTable<Task>('tasks', { order: 'created_at' });
   const { clients } = useClientNames();
-  const [done, setDone] = useState(false);
+  const [view, setView] = useState<'board' | 'list'>('board');
   const [client, setClient] = useState('');
+  const [agent, setAgent] = useState('');
+  const { agentName } = useTeam();
   const [adding, setAdding] = useState(false);
-  const shown = data?.filter((t) => (t.status === 'done') === done && (!client || (client === 'agency' ? !t.client_id : t.client_id === client))).sort(byUrgency);
+  const shown = data?.filter((t) => (!client || (client === 'agency' ? !t.client_id : t.client_id === client)) && (!agent || (agent === 'me' ? !t.agent_id : t.agent_id === agent)));
+  const list = shown && [...shown.filter((t) => t.status !== 'done').sort(byUrgency), ...shown.filter((t) => t.status === 'done')];
   return (
     <>
-      <Head title="Tasks" actions={<button className="btn primary" onClick={() => setAdding(true)}><Plus size={17} aria-hidden />Add task</button>} />
-      <div className="row"><div className="seg"><button aria-pressed={!done} onClick={() => setDone(false)}>Open</button><button aria-pressed={done} onClick={() => setDone(true)}>Done</button></div>
-        <select aria-label="Client" value={client} onChange={(e) => setClient(e.target.value)}><option value="">All clients</option><option value="agency">Agency</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-      {error ? <Notice tone="bad">{error}</Notice> : <div className="panel">{!shown ? <Loading /> : shown.length ? <TaskList tasks={shown} showClient /> : <Empty title={done ? 'Nothing is done yet.' : 'No open tasks.'} />}</div>}
+      <Head title="Tasks" actions={<button className="btn primary" onClick={() => setAdding(true)}><Plus size={17} aria-hidden />Add task</button>}>Drag a card to the next stage, or press its arrow.</Head>
+      <div className="row"><div className="seg"><button aria-pressed={view === 'board'} onClick={() => setView('board')}>Board</button><button aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button></div>
+        <select aria-label="Client" value={client} onChange={(e) => setClient(e.target.value)}><option value="">All clients</option><option value="agency">Agency</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <select aria-label="Assigned to" value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">Everyone</option><option value="me">You</option>{SPECIALISTS.map((a) => <option key={a.id} value={a.id}>{agentName(a.id)}</option>)}</select></div>
+      {error ? <Notice tone="bad">{error}</Notice> : !list ? <Loading /> : view === 'board' ? <TaskBoard tasks={list} showClient clientId={client && client !== 'agency' ? client : undefined} /> : <div className="panel">{list.length ? <TaskList tasks={list} showClient /> : <Empty title="No tasks here." />}</div>}
       {adding && <TaskForm onClose={() => setAdding(false)} />}
     </>
   );

@@ -56,6 +56,19 @@ describe('agents', () => {
   });
 });
 
+describe('task stages', () => {
+  it('moves through every stage and records when it was done', async () => {
+    const [{ id }] = await as(pg, server, "insert into tasks (title) values ('T') returning id");
+    const move = async (status: string) => (await as(pg, server, 'update tasks set status = $2 where id = $1 returning done_at', [id, status]))[0].done_at;
+    for (const s of ['in_progress', 'review', 'approved']) expect(await move(s)).toBeNull();
+    const first = await move('done');
+    expect(first).not.toBeNull();
+    expect(await move('done')).toEqual(first);
+    expect(await move('review')).toBeNull();
+    await expect(move('lost')).rejects.toThrow(/check constraint/);
+  });
+});
+
 describe('job queue', () => {
   it('hands out each job once and retries a lost job only once', async () => {
     await as(pg, server, "insert into agent_jobs (agent_id) values ('sales')");

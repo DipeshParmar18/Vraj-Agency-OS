@@ -15,7 +15,7 @@ You talk to **Jarvis**. Jarvis knows every client, answers from real figures, an
 | Vision | Analytics and conversion rate |
 | Scarlet Witch | Sales |
 
-In **AI team** you can change each agent's name, picture, schedule and instructions, and upload skills. The pictures are original drawings. The names belong to Marvel, so keep them inside the app and out of your public marketing.
+In **Agents** you can change each agent's name, picture, schedule and instructions, and upload skills. The pictures are original drawings. The names belong to Marvel, so keep them inside the app and out of your public marketing.
 
 ## See it on your computer
 
@@ -105,13 +105,15 @@ Each agent can use up to 60,000 characters of skills at once. Turn a skill off t
 
 1. Add `ANTHROPIC_API_KEY` to your hosting settings and deploy again. Set a spend limit in the Claude Console as well.
 2. In **Settings**, set how many Claude requests a day the whole team may use.
-3. In **AI team, Set up**, choose Claude for each agent that should use it.
+3. In **Agents, Set up**, choose Claude for each agent that should use it.
 
 After that many requests, those agents use Gemini until the next day, or stop if Gemini is not connected.
 
 ## What agents can and cannot do
 
-They read data, read pages on the client's own website, find businesses on OpenStreetMap, check the first page of a lead's website, add and score leads, and save drafts. Jarvis can also add tasks and leads, and start other agents.
+They read data, read pages on the client's own website, find businesses on OpenStreetMap, check the first page of a lead's website, add and score leads, and save drafts. Jarvis can also add tasks and give them to agents, read their scorecards, start them, and switch them on or off when you ask. Only you approve work.
+
+**Tasks** move through five stages: To do, In progress, Review, Approved, Done. A new client can start with starter tasks for the services you choose (`shared/tasks.ts`). **Agent KPIs** scores each agent on client goals (60%), tasks done on time (20%) and drafts you approved (20%). **Flags** lists late tasks, missed goals and broken data. All of this works without an AI.
 
 They cannot search the web, change ad accounts, publish to websites or send messages. After you approve a draft, you put it live and mark it as done.
 

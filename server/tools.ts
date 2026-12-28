@@ -1,6 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { AGENTS, agentById } from '../shared/agents.js';
+import { agentById, SPECIALISTS, type AgentId } from '../shared/agents.js';
+import type { GoalProgress } from '../shared/health.js';
+import { SCORE_DAYS, scorecard } from '../shared/scorecard.js';
+import { TASK_STAGES, type TaskStage } from '../shared/tasks.js';
 import { placeLead, type Place } from '../shared/places.js';
 import { FINDINGS, hasContact, PARTS, scoreLead, verdict } from '../shared/sales.js';
 import { compare, daysAgo, type MetricRow, type SourceId } from '../shared/metrics.js';
@@ -13,6 +16,7 @@ import { readWebPage } from './web-page.js';
 const out = (data: unknown) => JSON.stringify(data);
 const sourceEnum = z.enum(['google_ads', 'gsc', 'ga4', 'clarity']);
 const uuid = z.string().uuid();
+const specialist = z.enum(SPECIALISTS.map((a) => a.id) as [AgentId, ...AgentId[]]);
 const RECENT = 40;
 const level = z.number().int().min(0).max(2);
 
@@ -194,18 +198,36 @@ export function jarvisTools(c: ToolContext, queue: ((agentId: string, clientId: 
       name: 'read_draft', description: 'The full text of one draft.', inputSchema: z.object({ draft_id: uuid }),
       run: async ({ draft_id }) => out(must(await db.from('work_items').select('*').eq('id', draft_id).single())),
     }),
+    tool({
+      name: 'get_team_scorecards', description: `How each agent is doing over the last ${SCORE_DAYS} days: score out of 100, client goals on target, open and overdue tasks, drafts waiting, and the share the owner approved. Null means there is nothing to measure yet.`, inputSchema: z.object({}),
+      run: async () => {
+        const since = new Date(Date.now() - SCORE_DAYS * 86_400_000).toISOString();
+        const [team, goals, tasks, pending, decided] = await Promise.all([
+          db.from('agent_settings').select('agent_id, name, enabled, schedule'), db.rpc('goal_progress'),
+          db.from('tasks').select('agent_id, client_id, status, due_date, done_at').order('created_at', { ascending: false }).limit(1000),
+          db.from('work_items').select('agent_id, client_id, status, decided_at').eq('status', 'pending').limit(1000),
+          db.from('work_items').select('agent_id, client_id, status, decided_at').neq('status', 'pending').gte('decided_at', since).limit(1000),
+        ]);
+        const data = { goals: must(goals) as GoalProgress[], tasks: must(tasks), drafts: [...must(pending), ...must(decided)] };
+        return out(SPECIALISTS.map((a) => {
+          const { kpis, onTarget, onTime, approved, ...rest } = scorecard(a, data, daysAgo(0), since), own = must(team).find((t) => t.agent_id === a.id);
+          const percent = (n: number | null) => (n == null ? null : Math.round(n * 100));
+          return { ...rest, name: own?.name || a.name, service: a.service, switched_on: own?.enabled, schedule: own?.schedule, goals: kpis.length, goals_on_target: onTarget, tasks_on_time_percent: percent(onTime), approved_percent: percent(approved) };
+        }));
+      },
+    }),
   ];
   if (!queue) return tools;
   return [...tools,
     tool({
-      name: 'create_task', description: 'Adds a task. Leave client_id empty for agency work.',
-      inputSchema: z.object({ client_id: uuid.nullable(), title: z.string().min(3).max(300), details: z.string().max(4000).default(''), priority: z.enum(['low', 'medium', 'high']).default('medium'), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() }),
+      name: 'create_task', description: 'Adds a task and gives it to an agent. Leave client_id empty for agency work, and agent_id empty when the owner has to do it. This only adds it to the list: use run_agent to start work now.',
+      inputSchema: z.object({ client_id: uuid.nullable(), agent_id: specialist.nullable(), title: z.string().min(3).max(300), details: z.string().max(4000).default(''), priority: z.enum(['low', 'medium', 'high']).default('medium'), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() }),
       run: async (t) => out(must(await db.from('tasks').insert({ ...t, created_by: 'jarvis' }).select('id').single())),
     }),
     tool({
-      name: 'update_task', description: 'Changes the status, priority or due date of a task.',
-      inputSchema: z.object({ task_id: uuid, status: z.enum(['open', 'in_progress', 'done']).optional(), priority: z.enum(['low', 'medium', 'high']).optional(), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }),
-      run: async ({ task_id, ...patch }) => out(must(await db.from('tasks').update(patch).eq('id', task_id).select('id, title, status, priority, due_date').single())),
+      name: 'update_task', description: 'Changes the stage, priority, due date or agent of a task. The stages are open (to do), in_progress, review (ready for the owner to check), approved and done. Move a task to approved or done only when the owner says so.',
+      inputSchema: z.object({ task_id: uuid, agent_id: specialist.optional(), status: z.enum(TASK_STAGES.map((s) => s.id) as [TaskStage, ...TaskStage[]]).optional(), priority: z.enum(['low', 'medium', 'high']).optional(), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }),
+      run: async ({ task_id, ...patch }) => out(must(await db.from('tasks').update(patch).eq('id', task_id).select('id, title, agent_id, status, priority, due_date').single())),
     }),
     tool({
       name: 'add_lead', description: 'Adds a lead to the pipeline. Use only details the owner gave you.',
@@ -213,12 +235,17 @@ export function jarvisTools(c: ToolContext, queue: ((agentId: string, clientId: 
       run: async (l) => out(must(await db.from('leads').insert(l).select('id').single())),
     }),
     tool({
-      name: 'run_agent', description: `Starts a specialist in the background. Its drafts appear in Approvals, usually within a few minutes. Agents: ${AGENTS.filter((a) => a.id !== 'jarvis').map((a) => `${a.id} (${a.service}: ${a.role})`).join('; ')}. Every agent except sales needs a client_id.`,
-      inputSchema: z.object({ agent_id: z.enum(['google_ads', 'seo', 'meta_ads', 'content', 'web', 'analytics', 'sales']), client_id: uuid.nullable(), instruction: z.string().min(5).max(2000).describe('A specific brief: what to look at and what to deliver') }),
+      name: 'run_agent', description: `Starts a specialist in the background. Its drafts appear in Approvals, usually within a few minutes. Agents: ${SPECIALISTS.map((a) => `${a.id} (${a.service}: ${a.role})`).join('; ')}. Every agent except sales needs a client_id.`,
+      inputSchema: z.object({ agent_id: specialist, client_id: uuid.nullable(), instruction: z.string().min(5).max(2000).describe('A specific brief: what to look at and what to deliver') }),
       run: async ({ agent_id, client_id, instruction }) => {
         if (agentById(agent_id)!.perClient && !client_id) throw new Error('This agent needs a client_id.');
         return out({ started: true, job_id: await queue(agent_id, agent_id === 'sales' ? null : client_id, instruction) });
       },
+    }),
+    tool({
+      name: 'set_agent', description: 'Switches an agent on or off, or changes how often it runs by itself. Use only when the owner asks for it in this chat.',
+      inputSchema: z.object({ agent_id: specialist, enabled: z.boolean().optional(), schedule: z.enum(['off', 'daily', 'weekly']).optional() }).refine((v) => v.enabled !== undefined || v.schedule, 'Say what to change.'),
+      run: async ({ agent_id, ...patch }) => out(must(await db.from('agent_settings').update(patch).eq('agent_id', agent_id).select('agent_id, enabled, schedule').single())),
     }),
   ];
 }

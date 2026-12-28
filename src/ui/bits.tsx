@@ -1,7 +1,8 @@
-import { AlertTriangle, Bot, Check, Info, X } from 'lucide-react';
+import { AlertTriangle, Bot, Check, Info, X, type LucideIcon } from 'lucide-react';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { useEffect, useId, useRef, useState, useMemo, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { agentById } from '../../shared/agents.js';
 import type { Health } from '../../shared/health.js';
 import { isDemo } from '../lib/store.js';
@@ -15,9 +16,14 @@ export function Head({ title, children, actions }: { title: string; children?: R
   useEffect(() => { document.title = `${title} | Vraj Digital Marketing Ai Agency`; }, [title]);
   return <div className="head"><div><h1>{title}</h1>{children && <p>{children}</p>}</div>{actions && <div className="row">{actions}</div>}</div>;
 }
-export const Panel = ({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) => (
-  <section className="panel"><header><h2>{title}</h2>{actions}</header>{children}</section>
+export const Panel = ({ title, icon: Icon, actions, children }: { title: string; icon?: LucideIcon; actions?: ReactNode; children: ReactNode }) => (
+  <section className="panel"><header><h2>{Icon && <Icon size={19} aria-hidden />}{title}</h2>{actions}</header>{children}</section>
 );
+/** A key figure. With `to` it opens the page behind the number. */
+export function Stat({ label, value, note, tone = '', to }: { label: string; value: ReactNode; note?: string; tone?: Tone; to?: string }) {
+  const body = <><span>{label}</span><strong className={`num ${tone}`}>{value}</strong>{note && <small>{note}</small>}</>;
+  return to ? <Link to={to} className="panel stat">{body}</Link> : <div className="panel stat">{body}</div>;
+}
 export const Empty = ({ title, children }: { title: string; children?: ReactNode }) => <div className="empty"><b>{title}</b>{children}</div>;
 export const Loading = () => <div className="empty" role="status">Loading</div>;
 export function Notice({ tone = '', children }: { tone?: Tone; children: ReactNode }) {
