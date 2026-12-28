@@ -22,7 +22,9 @@ const Body = z.discriminatedUnion('action', [
 /** Tells the app whether to show the sign-in page, which settings are still missing, and whether the agents have an AI. */
 export const GET = handle(async (request) => {
   const missing = REQUIRED.filter((k) => !hasEnv(k));
-  return json({ signed_in: !missing.length && await hasSession(request, adminDb()), missing, ai: aiReady() });
+  const signedIn = !missing.length && await hasSession(request, adminDb());
+  const owner = signedIn ? (await adminDb().from('owner').select('email').maybeSingle()).data : null;
+  return json({ signed_in: signedIn, missing, ai: aiReady(), ...(owner && { email: owner.email }) });
 });
 
 /** Each try is recorded before it is counted, so many tries at once cannot slip through. */

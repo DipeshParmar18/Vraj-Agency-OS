@@ -1,0 +1,31 @@
+import type { AgentId } from './agents.js';
+
+export type TaskStage = 'open' | 'in_progress' | 'review' | 'approved' | 'done';
+/** The path of a task, in order. */
+export const TASK_STAGES: { id: TaskStage; name: string; hint: string }[] = [
+  { id: 'open', name: 'To do', hint: 'Not started' },
+  { id: 'in_progress', name: 'In progress', hint: 'Being worked on' },
+  { id: 'review', name: 'Review', hint: 'Ready for you to check' },
+  { id: 'approved', name: 'Approved', hint: 'You agreed, now put it live' },
+  { id: 'done', name: 'Done', hint: 'Live and finished' },
+];
+export const stageName = (id: string) => TASK_STAGES.find((s) => s.id === id)?.name ?? id;
+export const nextStage = (id: TaskStage) => TASK_STAGES[TASK_STAGES.findIndex((s) => s.id === id) + 1];
+
+/** The first tasks of a new project: [title, days until due, priority]. */
+type Starter = [string, number, 'high' | 'medium' | 'low'];
+const FIRST: Starter[] = [['Write the client brief: goals, customers, tone and limits', 1, 'high'], ['Connect the client\'s accounts and data', 3, 'high']];
+const BY_SERVICE: Partial<Record<AgentId, Starter[]>> = {
+  google_ads: [['Check conversion tracking in Google Ads', 3, 'high'], ['Review search terms and wasted spend', 5, 'medium'], ['Plan campaigns, keywords and budget', 7, 'medium']],
+  seo: [['Audit the website and prepare the SEO plan', 5, 'high'], ['Choose target keywords for the main pages', 7, 'medium'], ['Fix titles, descriptions and headings on the main pages', 10, 'medium']],
+  meta_ads: [['Check the Meta Pixel and the ad account setup', 3, 'high'], ['Plan the first creative test', 7, 'medium']],
+  content: [['Plan the first month of content', 7, 'medium'], ['Write the first week of posts', 10, 'medium']],
+  web: [['Review the main pages and list the fixes', 5, 'medium'], ['Improve the main landing page', 12, 'medium']],
+  analytics: [['Check GA4 key events and Clarity', 4, 'high'], ['Set goals and record today\'s numbers', 7, 'medium']],
+};
+
+/** Starter tasks for a client, based on the services it buys. */
+export function starterTasks(clientId: string, services: string[], due: (days: number) => string) {
+  const row = (agent_id: string | null) => ([title, days, priority]: Starter) => ({ client_id: clientId, agent_id, title, details: '', priority, due_date: due(days) });
+  return [...FIRST.map(row(null)), ...services.flatMap((s) => (BY_SERVICE[s as AgentId] ?? []).map(row(s)))];
+}

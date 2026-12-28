@@ -10,6 +10,7 @@ import { attempt, Markdown, Notice, sure } from '../ui/bits.js';
 const DOING: Record<string, string> = {
   get_agency_overview: 'Looking across the agency', get_client: 'Reading the client file', get_performance: 'Checking the numbers', read_draft: 'Reading a draft',
   create_task: 'Adding a task', update_task: 'Updating a task', add_lead: 'Adding a lead', run_agent: 'Starting an agent',
+  get_team_scorecards: 'Checking how the team is doing', set_agent: 'Changing an agent',
 };
 const STARTERS = ['What needs me today?', 'Which client is most at risk, and why?', 'Ask the SEO specialist to find quick wins for my newest client', 'Which leads should I follow up first?'];
 type Line = Pick<Message, 'role' | 'content'>;

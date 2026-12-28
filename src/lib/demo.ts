@@ -24,7 +24,12 @@ const tasks: Task[] = [
   { client_id: C.dental, title: 'Update the implants page title and meta description', agent_id: 'seo', status: 'in_progress', priority: 'medium', due_date: daysAgo(2) },
   { client_id: C.home, title: 'Write the client brief', agent_id: null, status: 'open', priority: 'high', due_date: daysAgo(-2) },
   { client_id: null, title: 'Follow up on the interior design proposal', agent_id: 'sales', status: 'open', priority: 'medium', due_date: daysAgo(-1) },
-  { client_id: C.solar, title: 'Connect Microsoft Clarity', agent_id: 'analytics', status: 'done', priority: 'low', due_date: null },
+  { client_id: C.solar, title: 'Connect Microsoft Clarity', agent_id: 'analytics', status: 'done', priority: 'low', due_date: daysAgo(1), done_at: ago(40) },
+  { client_id: C.solar, title: 'Plan the first week of posts', agent_id: 'content', status: 'review', priority: 'medium', due_date: daysAgo(-3) },
+  { client_id: C.solar, title: 'Fix titles on the rooftop solar pages', agent_id: 'seo', status: 'approved', priority: 'medium', due_date: daysAgo(-4) },
+  { client_id: C.dental, title: 'Review search terms and wasted spend', agent_id: 'google_ads', status: 'review', priority: 'high', due_date: daysAgo(-1) },
+  { client_id: C.dental, title: 'Improve the appointment page', agent_id: 'web', status: 'in_progress', priority: 'medium', due_date: daysAgo(-6) },
+  { client_id: C.solar, title: 'Check conversion tracking in Google Ads', agent_id: 'google_ads', status: 'done', priority: 'high', due_date: daysAgo(4), done_at: ago(110) },
 ].map((t, i) => ({ id: id(), details: '', created_by: i % 2 ? 'jarvis' : 'owner', created_at: ago(30 + i * 9), ...t }) as Task);
 const leads: Lead[] = [
   { name: 'Sample Lead One', company: 'Interior design studio', interest: 'Website and Meta Ads', stage: 'proposal', value: 60000, phone: '+91 00000 00001', ...scoreLead({ need: 2, pay: 2, reach: 2, fit: 1, timing: 0 }, 'Clear budget and an old website.') },
@@ -43,8 +48,11 @@ const work: WorkItem[] = [
   { agent_id: 'content', client_id: C.solar, category: 'Social posts', title: 'Five posts for next week: monsoon readiness', impact: 3, effort: 2, status: 'pending', created_at: ago(20),
     summary: 'Built around questions that already bring search traffic. No subsidy amounts are quoted, as the brief asks.',
     content: '### Monday, Instagram\n\nDo panels still work on cloudy days? Yes, at a lower output. Here is what to expect from June to September.\n\n*Visual: a rooftop under grey cloud, with one line of text.*\n\n### Wednesday, Facebook\n\nThree checks to make before the rain: mounting bolts, cable entry points and the inverter vent.' },
-  { agent_id: 'sales', client_id: null, category: 'Follow-up email', title: 'Follow-up for the interior design studio', impact: 4, effort: 1, status: 'approved', created_at: ago(28),
+  { agent_id: 'sales', client_id: null, category: 'Follow-up email', title: 'Follow-up for the interior design studio', impact: 4, effort: 1, status: 'approved', decided_at: ago(20), created_at: ago(28),
     summary: 'The proposal went out four days ago. This note answers the timeline question they raised.', content: 'Hi,\n\nYou asked whether the site can be live before your launch. Yes, if we agree the page list this week.\n\nShall we fix a 20 minute call to settle it?' },
+  { agent_id: 'google_ads', client_id: C.solar, category: 'Ad copy', title: 'New headlines for the Residential campaign', impact: 4, effort: 1, status: 'applied', decided_at: ago(90), created_at: ago(120), summary: 'Three headlines built on the searches that convert best.', content: '- Home Solar in 3 Clear Steps\n- See Your Roof Plan First\n- Solar Quote Within 2 Days' },
+  { agent_id: 'seo', client_id: C.solar, category: 'Content', title: 'Add a cost section to the rooftop page', impact: 3, effort: 2, status: 'applied', decided_at: ago(140), created_at: ago(160), summary: 'Cost questions bring many impressions and few clicks.', content: 'A short section that explains what changes the price.' },
+  { agent_id: 'seo', client_id: C.dental, category: 'Content', title: 'Combine two thin aligner pages', impact: 2, effort: 3, status: 'rejected', decided_at: ago(200), created_at: ago(220), summary: 'Both pages compete for the same search.', content: 'Move the useful parts into one page.' },
 ].map((w) => ({ id: id(), lead_id: null, feedback: '', decided_at: null, ...w }) as WorkItem);
 
 const jobs: Job[] = [
@@ -93,7 +101,10 @@ export const demoStore: Store = {
     tables[table].push(full);
     return structuredClone(full);
   },
-  async update(table, match, patch) { for (const r of tables[table]) if (matches(r, match)) Object.assign(r, patch); },
+  async update(table, match, patch) {
+    const done = 'status' in patch && table === 'tasks' ? { done_at: patch.status === 'done' ? new Date().toISOString() : null } : {};
+    for (const r of tables[table]) if (matches(r, match)) Object.assign(r, patch, done);
+  },
   async remove(table, rowId) {
     tables[table] = tables[table].filter((r) => r.id !== rowId);
     if (table === 'clients') for (const t of Object.keys(tables)) tables[t] = tables[t].filter((r) => r.client_id !== rowId);

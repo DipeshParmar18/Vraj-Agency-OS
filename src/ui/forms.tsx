@@ -1,13 +1,20 @@
 import { useState } from 'react';
-import { AGENTS, SERVICES } from '../../shared/agents.js';
+import { AGENTS, SERVICES, SPECIALISTS } from '../../shared/agents.js';
 import { useClientNames } from '../lib/hooks.js';
 import { api, refresh, store } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
-import type { Client, Lead, Task } from '../lib/types.js';
+import type { Client, Goal, Lead, Task } from '../lib/types.js';
+import { starterTasks, TASK_STAGES } from '../../shared/tasks.js';
+import { sourceById, SOURCES, type SourceId } from '../../shared/metrics.js';
 import { Field, Form, Modal, toast } from './bits.js';
 
 const site = (s: string) => (s && !/^https?:\/\//i.test(s) ? `https://${s}` : s);
 const amount = (s: string) => Math.max(0, Number(s) || 0);
+
+/** Fills a new project with its first tasks, each given to the right agent. */
+export async function addStarterTasks(c: Client) {
+  for (const t of starterTasks(c.id, c.services, (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA'))) await store.insert('tasks', t);
+}
 
 export function ClientForm({ client, onClose, onSaved }: { client?: Client; onClose: () => void; onSaved?: (c: Client) => void }) {
   return (
@@ -15,8 +22,12 @@ export function ClientForm({ client, onClose, onSaved }: { client?: Client; onCl
       <Form submit={client ? 'Save changes' : 'Add client'} onSubmit={async (d, f) => {
         const row = { name: d.name, industry: d.industry, website: site(d.website), status: d.status, contract: d.contract, monthly_value: amount(d.monthly_value), services: f.getAll('services') as string[] };
         if (client) await store.update('clients', { id: client.id }, row);
-        else onSaved?.(await store.insert('clients', { ...row, brief: '', notes: '' }) as Client);
-        refresh('clients'); toast(client ? 'Client saved' : 'Client added'); onClose();
+        else {
+          const added = await store.insert('clients', { ...row, brief: '', notes: '' }) as Client;
+          if (d.starter === 'on') await addStarterTasks(added);
+          onSaved?.(added);
+        }
+        refresh('clients', 'tasks'); toast(client ? 'Client saved' : 'Client added'); onClose();
       }}>
         <Field label="Name"><input name="name" required maxLength={200} defaultValue={client?.name} /></Field>
         <div className="two">
@@ -29,17 +40,19 @@ export function ClientForm({ client, onClose, onSaved }: { client?: Client; onCl
         <fieldset className="checks"><legend>Services</legend>
           {SERVICES.map((s) => <label className="check" key={s.id}><input type="checkbox" name="services" value={s.id} defaultChecked={client?.services.includes(s.id)} />{s.service}</label>)}
         </fieldset>
+        {!client && <label className="check"><input type="checkbox" name="starter" defaultChecked />Add starter tasks for these services</label>}
       </Form>
     </Modal>
   );
 }
 
-export function TaskForm({ task, clientId, onClose }: { task?: Task; clientId?: string; onClose: () => void }) {
+export function TaskForm({ task, clientId, agentId, onClose }: { task?: Task; clientId?: string; agentId?: string; onClose: () => void }) {
   const { clients } = useClientNames();
+  const { agentName } = useTeam();
   return (
     <Modal title={task ? 'Edit task' : 'Add task'} onClose={onClose}>
       <Form submit={task ? 'Save changes' : 'Add task'} onSubmit={async (d) => {
-        const row = { title: d.title, details: d.details, client_id: d.client_id || null, agent_id: d.agent_id || null, priority: d.priority, due_date: d.due_date || null };
+        const row = { title: d.title, details: d.details, client_id: d.client_id || null, agent_id: d.agent_id || null, status: d.status, priority: d.priority, due_date: d.due_date || null };
         if (task) await store.update('tasks', { id: task.id }, row); else await store.insert('tasks', row);
         refresh('tasks'); toast(task ? 'Task saved' : 'Task added'); onClose();
       }} extra={task && <button type="button" className="btn plain danger" onClick={async () => { await store.remove('tasks', task.id); refresh('tasks'); toast('Task deleted'); onClose(); }}>Delete</button>}>
@@ -47,8 +60,9 @@ export function TaskForm({ task, clientId, onClose }: { task?: Task; clientId?: 
         <Field label="Details"><textarea name="details" defaultValue={task?.details} /></Field>
         <div className="two">
           <Field label="Client"><select name="client_id" key={clients.length} defaultValue={task?.client_id ?? clientId ?? ''}><option value="">Agency</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-          <Field label="Area"><select name="agent_id" defaultValue={task?.agent_id ?? ''}><option value="">None</option>{AGENTS.slice(1).map((a) => <option key={a.id} value={a.id}>{a.service}</option>)}</select></Field>
+          <Field label="Assigned to"><select name="agent_id" defaultValue={task?.agent_id ?? agentId ?? ''}><option value="">You</option>{SPECIALISTS.map((a) => <option key={a.id} value={a.id}>{agentName(a.id)}, {a.service}</option>)}</select></Field>
           <Field label="Priority"><select name="priority" defaultValue={task?.priority ?? 'medium'}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></Field>
+          <Field label="Stage"><select name="status" defaultValue={task?.status ?? 'open'}>{TASK_STAGES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
           <Field label="Due date"><input name="due_date" type="date" defaultValue={task?.due_date ?? ''} /></Field>
         </div>
       </Form>
@@ -97,5 +111,27 @@ export function RunAgentForm({ agentId, clientId, onClose }: { agentId?: string;
         <Field label="What should it do?" hint={`Leave empty for the usual job: ${agent.defaultTask}`}><textarea name="instruction" maxLength={4000} /></Field>
       </Form>
     </Modal>
+  );
+}
+
+/** Adds a goal for one client. Goals are also the KPIs of the agent that works on that data. */
+export function GoalForm({ clientId, goals, only, onSaved }: { clientId?: string; goals?: Goal[]; only?: SourceId[]; onSaved?: () => void }) {
+  const { clients } = useClientNames();
+  const sources = SOURCES.filter((s) => !only?.length || only.includes(s.id));
+  return (
+    <Form submit="Add goal" onSubmit={async (d) => {
+      const [source, m] = d.metric.split(':'), client_id = clientId ?? d.client_id;
+      const all = goals ?? await store.list('goals', { eq: { client_id } }) as Goal[];
+      if (all.some((g) => g.client_id === client_id && g.source === source && g.metric === m)) throw new Error('There is already a goal for that. Remove it first.');
+      const percent = sourceById(source)!.metrics.find((x) => x.key === m)!.format === 'percent';
+      await store.insert('goals', { client_id, source, metric: m, target: Number(d.target) / (percent ? 100 : 1) });
+      refresh('goals'); toast('Goal added'); onSaved?.();
+    }}>
+      {!clientId && <Field label="Client"><select name="client_id" required key={clients.length} defaultValue=""><option value="" disabled>Choose a client</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+      <div className="two">
+        <Field label="Measure"><select name="metric">{sources.map((s) => <optgroup key={s.id} label={s.name}>{s.metrics.map((m) => <option key={m.key} value={`${s.id}:${m.key}`}>{m.label}{m.format === 'percent' ? ' (%)' : ''}</option>)}</optgroup>)}</select></Field>
+        <Field label="Target for 30 days"><input name="target" type="number" min="0.01" step="any" required /></Field>
+      </div>
+    </Form>
   );
 }

@@ -1,9 +1,10 @@
 import type { SourceId } from '../../shared/metrics.js';
+import type { TaskStage } from '../../shared/tasks.js';
 
 export interface Client { id: string; name: string; industry: string; website: string; status: 'onboarding' | 'active' | 'paused' | 'ended'; contract: string; monthly_value: number; services: string[]; brief: string; notes: string; created_at: string }
 export interface Goal { id: string; client_id: string; source: string; metric: string; target: number }
 export interface Lead { id: string; name: string; company: string; email: string; phone: string; website: string; interest: string; stage: 'new' | 'contacted' | 'proposal' | 'won' | 'lost'; value: number; score: number | null; score_reason: string; notes: string; created_at: string }
-export interface Task { id: string; client_id: string | null; title: string; details: string; agent_id: string | null; status: 'open' | 'in_progress' | 'done'; priority: 'low' | 'medium' | 'high'; due_date: string | null; created_by: string; created_at: string }
+export interface Task { id: string; client_id: string | null; title: string; details: string; agent_id: string | null; status: TaskStage; priority: 'low' | 'medium' | 'high'; due_date: string | null; done_at?: string | null; created_by: string; created_at: string }
 export interface AgentSetting { agent_id: string; enabled: boolean; schedule: 'off' | 'daily' | 'weekly'; instructions: string; name: string; avatar: string; ai: 'gemini' | 'claude' }
 export interface Skill { id: string; agent_id: string; title: string; content: string; enabled: boolean; created_at: string }
 export interface Job { id: string; agent_id: string; client_id: string | null; instruction: string; trigger: string; status: 'queued' | 'running' | 'done' | 'failed'; result: string; error: string; created_at: string; finished_at: string | null }

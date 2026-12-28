@@ -1,77 +1,97 @@
-import { ArrowLeft, ChevronRight, ExternalLink, Pencil, Play, Plus } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ExternalLink, Lightbulb, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, NavLink, useNavigate, useParams } from 'react-router';
-import { serviceName } from '../../shared/agents.js';
+import { agentById, serviceName } from '../../shared/agents.js';
 import { goalReach } from '../../shared/health.js';
 import { compare, daysAgo, sourceById, SOURCES, type MetricRow, type SourceId } from '../../shared/metrics.js';
-import { day, metric, money, when } from '../lib/format.js';
-import { useClients } from '../lib/hooks.js';
+import { useAi } from '../lib/auth.js';
+import { day, metric, money, plural, when } from '../lib/format.js';
+import { useClients, type FullClient as Full } from '../lib/hooks.js';
 import { refresh, store, useTable } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
 import type { Goal, Job, Task, WorkItem } from '../lib/types.js';
-import { AgentIcon, attempt, Empty, Field, Form, Head, HealthBar, Loading, Notice, Panel, Tag, toast, sure } from '../ui/bits.js';
+import { AgentIcon, attempt, Empty, Field, Form, HealthBar, Loading, Notice, Panel, Tag, toast, sure } from '../ui/bits.js';
 import { Chart } from '../ui/Chart.js';
-import { ClientForm, RunAgentForm, TaskForm } from '../ui/forms.js';
-import { byUrgency, TaskList } from '../ui/TaskList.js';
+import { addStarterTasks, ClientForm, GoalForm, RunAgentForm, TaskForm } from '../ui/forms.js';
+import { InsightList } from '../ui/InsightList.js';
+import { TaskBoard } from '../ui/TaskBoard.js';
 import { StatusTag } from './Clients.js';
 import { JobTag } from './Home.js';
 import { SourceList } from './Integrations.js';
 
-type Full = NonNullable<ReturnType<typeof useClients>['data']>[number];
-const TABS = [['', 'Overview'], ['performance', 'Performance'], ['work', 'AI team work'], ['tasks', 'Tasks'], ['brief', 'Brief'], ['data', 'Data sources']] as const;
+const TABS = [['', 'Overview'], ['brief', 'Client brief'], ['performance', 'Performance and goals'], ['work', 'Agents and drafts'], ['tasks', 'Tasks'], ['data', 'Integrations']] as const;
 
 export function ClientDetail() {
   const { id = '', tab = '' } = useParams();
   const { data, error } = useClients();
-  const [open, setOpen] = useState<'edit' | 'run' | null>(null);
+  const ai = useAi();
+  const { agentName } = useTeam();
+  const go = useNavigate();
+  const [open, setOpen] = useState<'edit' | 'run' | 'task' | null>(null);
   if (error) return <Notice tone="bad">{error}</Notice>;
   if (!data) return <Loading />;
   const c = data.find((x) => x.id === id);
   if (!c) return <Empty title="This client was not found."><Link className="btn" to="/clients">All clients</Link></Empty>;
+  const remove = () => {
+    if (!sure(`Delete ${c.name}? This also deletes its tasks, drafts, goals and data. It cannot be undone.`)) return;
+    void attempt(async () => { await store.remove('clients', c.id); refresh('clients', 'tasks', 'work_items'); go('/clients'); }, 'Client deleted');
+  };
   return (
-    <>
-      <div className="stack">
-        <Link to="/clients" className="row small" style={{ gap: 5, justifySelf: 'start' }}><ArrowLeft size={15} aria-hidden />Clients</Link>
-        <Head title={c.name} actions={<><button className="btn" onClick={() => setOpen('edit')}><Pencil size={16} aria-hidden />Edit</button><button className="btn primary" onClick={() => setOpen('run')}><Play size={16} aria-hidden />Give an agent work</button></>} />
-        <div className="row"><StatusTag status={c.status} />{c.website && <a href={c.website} target="_blank" rel="noopener noreferrer" className="row" style={{ gap: 5 }}>{new URL(c.website).hostname}<ExternalLink size={14} aria-hidden /></a>}</div>
-      </div>
+    <div className="client">
+      <title>{`${c.name} | Vraj Digital Marketing Ai Agency`}</title>
+      <aside className="stack">
+        <Link to="/clients" className="row small quiet muted" style={{ gap: 5, justifySelf: 'start' }}><ArrowLeft size={15} aria-hidden />All clients</Link>
+        <div className="panel profile">
+          <span className="initials xl" aria-hidden>{c.name[0].toUpperCase()}</span>
+          <div className="name"><h1>{c.name}</h1><p className="muted">{c.industry || 'No industry set'}</p>
+            {c.website && <a href={c.website} target="_blank" rel="noopener noreferrer">{new URL(c.website).hostname}<ExternalLink size={14} aria-hidden /></a>}</div>
+          <dl className="dl"><dt>Status</dt><dd><StatusTag status={c.status} /></dd><dt>Contract</dt><dd>{c.contract}</dd><dt>Monthly value</dt><dd className="num">{money(c.monthly_value)}</dd><dt>Managed by</dt><dd>{agentName('jarvis')}</dd><dt>Client since</dt><dd>{day(c.created_at)}</dd></dl>
+          <div className="stack-s">
+            {ai ? <button className="btn primary" onClick={() => setOpen('run')}><Play size={16} aria-hidden />Give an agent work</button> : <button className="btn primary" onClick={() => setOpen('task')}><Plus size={16} aria-hidden />Assign a task</button>}
+            <div className="row" style={{ flexWrap: 'nowrap' }}><button className="btn" style={{ flex: 1 }} onClick={() => setOpen('edit')}><Pencil size={16} aria-hidden />Edit</button><button className="btn icon danger" aria-label={`Delete ${c.name}`} title="Delete client" onClick={remove}><Trash2 size={17} /></button></div>
+          </div>
+        </div>
+      </aside>
+      <div className="stack" style={{ gap: 20 }}>
       <nav className="tabs" aria-label="Client">{TABS.map(([t, label]) => <NavLink key={t} end to={`/clients/${id}${t && `/${t}`}`}>{label}</NavLink>)}</nav>
       {tab === '' && <Overview c={c} />}
       {tab === 'performance' && <Performance c={c} />}
       {tab === 'work' && <Work c={c} />}
       {tab === 'tasks' && <ClientTasks c={c} />}
       {tab === 'brief' && <Brief c={c} />}
-      {tab === 'data' && <Panel title="Data sources"><SourceList clientId={c.id} /></Panel>}
+      {tab === 'data' && <Panel title="Integrations for this client"><SourceList clientId={c.id} /></Panel>}
       {open === 'edit' && <ClientForm client={c} onClose={() => setOpen(null)} />}
+      {open === 'task' && <TaskForm clientId={c.id} agentId={c.services[0]} onClose={() => setOpen(null)} />}
       {open === 'run' && <RunAgentForm clientId={c.id} agentId={c.services[0]} onClose={() => setOpen(null)} />}
-    </>
+      </div>
+    </div>
   );
 }
 
 function Overview({ c }: { c: Full }) {
-  const go = useNavigate();
   const pending = useTable<WorkItem>('work_items', { eq: { client_id: c.id, status: 'pending' }, order: 'created_at' });
-  const remove = () => {
-    if (!sure(`Delete ${c.name}? This also deletes its tasks, drafts, goals and data. It cannot be undone.`)) return;
-    void attempt(async () => { await store.remove('clients', c.id); refresh('clients', 'tasks', 'work_items'); go('/clients'); }, 'Client deleted');
-  };
+  const critical = c.insights.filter((i) => i.tone === 'bad').length;
   return (
-    <div className="cols">
-      <div className="stack" style={{ gap: 22 }}>
-        <Panel title="Health"><div className="pad stack"><HealthBar health={c.health} />
-          {c.health.reasons.length ? <ul style={{ paddingLeft: 18 }}>{c.health.reasons.map((r) => <li key={r}>{r}</li>)}</ul> : <p className="muted">Goals are on track and nothing is overdue.</p>}</div></Panel>
-        <Panel title="Goals, last 30 days" actions={<Link to={`/clients/${c.id}/performance`}>Edit goals</Link>}>
-          {!c.goals.length ? <Empty title="No goals yet.">Goals tell the AI team what to aim for.</Empty> : <div className="list">{c.goals.map((g) => <GoalRow key={g.source + g.metric} g={g} />)}</div>}
-        </Panel>
-        <Panel title="Waiting for your decision">{!pending.data ? <Loading /> : <WorkList items={pending.data} none="No drafts are waiting for this client." />}</Panel>
-      </div>
-      <Panel title="Details"><div className="pad stack">
-        <dl className="dl"><dt>Industry</dt><dd>{c.industry || 'Not set'}</dd><dt>Contract</dt><dd>{c.contract}</dd><dt>Monthly value</dt><dd className="num">{money(c.monthly_value)}</dd><dt>Client since</dt><dd>{day(c.created_at)}</dd></dl>
-        <div className="row" style={{ gap: 6 }}>{c.services.map((s) => <Tag key={s}>{serviceName(s)}</Tag>)}</div>
-        <button className="btn plain danger" style={{ justifySelf: 'start', paddingLeft: 0 }} onClick={remove}>Delete client</button>
-      </div></Panel>
-    </div>
+    <>
+      <section className="panel clip">
+        <header><h2><Lightbulb size={19} aria-hidden />Client intelligence{critical > 0 && <Tag tone="bad">{critical} critical</Tag>}</h2><div className="meter"><HealthBar health={c.health} /></div></header>
+        {c.insights.length ? <InsightList items={c.insights} /> : <Empty title="All clear.">Goals are on track, nothing is late and nothing is waiting.</Empty>}
+      </section>
+      <Panel title="Agents on this client" actions={<Link to={`/clients/${c.id}/work`}>See their work</Link>}><Crew c={c} /></Panel>
+      <Panel title="Goals, last 30 days" actions={<Link to={`/clients/${c.id}/performance`}>Edit goals</Link>}>
+        {!c.goals.length ? <Empty title="No goals yet.">Goals tell the AI team what to aim for.</Empty> : <div className="list">{c.goals.map((g) => <GoalRow key={g.source + g.metric} g={g} />)}</div>}
+      </Panel>
+      {c.waiting > 0 && <Panel title="Waiting for your decision">{!pending.data ? <Loading /> : <WorkList items={pending.data} none="No drafts are waiting for this client." />}</Panel>}
+    </>
   );
+}
+
+/** The agents whose services this client buys, with what each has open. */
+function Crew({ c }: { c: Full }) {
+  const { agentName } = useTeam();
+  const tasks = useTable<Task>('tasks', { eq: { client_id: c.id }, order: 'created_at' });
+  if (!c.services.length) return <Empty title="No services chosen.">Press Edit and pick the services this client pays for. Each one brings its own agent.</Empty>;
+  return <div className="crew">{c.services.map((s) => { const n = tasks.data?.filter((t) => t.agent_id === s && t.status !== 'done').length ?? 0; return agentById(s) && <div key={s}><AgentIcon id={s} /><div><b>{agentName(s)}</b><span className="muted small">{serviceName(s)}, {n ? plural(n, 'open task') : 'no open tasks'}</span></div></div>; })}</div>;
 }
 
 function GoalRow({ g }: { g: Full['goals'][number] }) {
@@ -115,12 +135,7 @@ function Performance({ c }: { c: Full }) {
       )}
       <Panel title="Goals for each 30 days">
         {goals.data?.length ? <div className="list">{goals.data.map((g) => { const s = sourceById(g.source), m = s?.metrics.find((x) => x.key === g.metric); return s && m && <div key={g.id}><div className="grow"><b>{m.label}: {metric(Number(g.target), m.format)}{m.lowerIsBetter ? ' or lower' : ''}</b><span className="muted small">{s.name}</span></div><button className="btn plain" onClick={() => attempt(async () => { await store.remove('goals', g.id); refresh('goals'); }, 'Goal removed')}>Remove</button></div>; })}</div> : null}
-        <div className="pad"><Form submit="Add goal" onSubmit={async (d) => {
-          const [src, m] = d.metric.split(':');
-          if (goals.data?.some((g) => g.source === src && g.metric === m)) throw new Error('There is already a goal for that. Remove it first.');
-          const pct = sourceById(src)!.metrics.find((x) => x.key === m)!.format === 'percent';
-          await store.insert('goals', { client_id: c.id, source: src, metric: m, target: Number(d.target) / (pct ? 100 : 1) }); refresh('goals'); toast('Goal added');
-        }}><div className="two"><Field label="Measure"><select name="metric">{SOURCES.map((s) => <optgroup key={s.id} label={s.name}>{s.metrics.map((m) => <option key={m.key} value={`${s.id}:${m.key}`}>{m.label}{m.format === 'percent' ? ' (%)' : ''}</option>)}</optgroup>)}</select></Field><Field label="Target"><input name="target" type="number" min="0.01" step="any" required /></Field></div></Form></div>
+        <div className="pad"><GoalForm clientId={c.id} goals={goals.data} /></div>
       </Panel>
     </div>
   );
@@ -148,8 +163,16 @@ function Work({ c }: { c: Full }) {
 function ClientTasks({ c }: { c: Full }) {
   const tasks = useTable<Task>('tasks', { eq: { client_id: c.id }, order: 'created_at' });
   const [adding, setAdding] = useState(false);
-  const sorted = tasks.data && [...tasks.data.filter((t) => t.status !== 'done').sort(byUrgency), ...tasks.data.filter((t) => t.status === 'done')];
-  return <Panel title="Tasks" actions={<button className="btn" onClick={() => setAdding(true)}><Plus size={16} aria-hidden />Add task</button>}>{!sorted ? <Loading /> : sorted.length ? <TaskList tasks={sorted} /> : <Empty title="No tasks for this client." />}{adding && <TaskForm clientId={c.id} onClose={() => setAdding(false)} />}</Panel>;
+  const [busy, setBusy] = useState(false);
+  const start = async () => { setBusy(true); await attempt(async () => { await addStarterTasks(c); refresh('tasks'); }, 'Starter tasks added'); setBusy(false); };
+  return (
+    <>
+      <div className="row between"><h2>Tasks</h2><button className="btn" onClick={() => setAdding(true)}><Plus size={16} aria-hidden />Add task</button></div>
+      {tasks.error ? <Notice tone="bad">{tasks.error}</Notice> : !tasks.data ? <Loading /> : tasks.data.length ? <TaskBoard tasks={tasks.data} clientId={c.id} />
+        : <div className="panel"><Empty title="No tasks for this client.">Starter tasks cover the first two weeks of each service you chose.<button className="btn primary" disabled={busy} onClick={start}>{busy ? 'Adding' : 'Add starter tasks'}</button></Empty></div>}
+      {adding && <TaskForm clientId={c.id} onClose={() => setAdding(false)} />}
+    </>
+  );
 }
 
 function Brief({ c }: { c: Full }) {

@@ -1,16 +1,19 @@
-import { BookOpen, Play, Trash2, Upload } from 'lucide-react';
+import { BookOpen, ClipboardPlus, Play, Settings2, Trash2, Upload } from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
-import { AGENTS, type Agent } from '../../shared/agents.js';
+import { Link } from 'react-router';
+import { AGENTS, SPECIALISTS, TEAMS, type Agent } from '../../shared/agents.js';
+import { sourceById } from '../../shared/metrics.js';
 import { useAi } from '../lib/auth.js';
-import { when } from '../lib/format.js';
+import { plural, when } from '../lib/format.js';
 import { useClientNames } from '../lib/hooks.js';
 import { MAX_SKILL, readPicture, readSkills } from '../lib/skills.js';
 import { refresh, store, useQuery, useTable } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
 import type { AgentSetting, Job, Settings, Skill } from '../lib/types.js';
 import { AgentIcon, attempt, Empty, Field, Form, Head, Loading, Modal, Notice, Panel, Tag, toast, sure } from '../ui/bits.js';
-import { RunAgentForm } from '../ui/forms.js';
+import { RunAgentForm, TaskForm } from '../ui/forms.js';
 import { JobTag } from './Home.js';
+import { useScorecards } from './Kpis.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -23,6 +26,8 @@ export function Team() {
   const { nameOf } = useClientNames();
   const { agentName } = useTeam();
   const ai = useAi();
+  const cards = useScorecards();
+  const [task, setTask] = useState<string | null>(null);
   const [run, setRun] = useState<string | null>(null);
   const [edit, setEdit] = useState<Agent | null>(null);
   const [teach, setTeach] = useState<Agent | null>(null);
@@ -33,24 +38,35 @@ export function Team() {
   const of = (id: string) => data.find((s) => s.agent_id === id);
   return (
     <>
-      <Head title="AI team" actions={ai && used.data != null && <div style={{ width: 280 }} className="stack"><div className="row between small"><span className="muted">Free AI requests today</span><b className="num">{spent} of {limit}</b></div><div className="bar"><i className={spent >= limit ? 'bad' : spent > limit * 0.8 ? 'warn' : 'good'} style={{ width: `${limit ? Math.min(100, (spent / limit) * 100) : 100}%` }} /></div></div>}>
-        Each agent has one job. They draft, and nothing goes live without you.
+      <Head title="Agents" actions={ai && used.data != null && <div style={{ width: 280 }} className="stack"><div className="row between small"><span className="muted">Free AI requests today</span><b className="num">{spent} of {limit}</b></div><div className="bar"><i className={spent >= limit ? 'bad' : spent > limit * 0.8 ? 'warn' : 'good'} style={{ width: `${limit ? Math.min(100, (spent / limit) * 100) : 100}%` }} /></div></div>}>
+        {agentName('jarvis')} runs the team. Each agent has one job, and nothing goes live without you.
       </Head>
-      <div className="grid">{AGENTS.map((a) => {
-        const s = of(a.id), working = jobs.data?.some((j) => j.agent_id === a.id && (j.status === 'running' || j.status === 'queued'));
-        const schedule = !s?.enabled ? 'Switched off' : s.schedule === 'off' ? 'Runs when you ask' : s.schedule === 'daily' ? 'Runs every day' : `Runs every ${DAYS[a.weekday]}`;
-        const on = skills.data?.filter((k) => k.agent_id === a.id && k.enabled).length ?? 0;
-        return (
-          <article key={a.id} className="panel pad stack hero">
-            <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}><AgentIcon id={a.id} large />
-              <div style={{ flex: 1, minWidth: 0 }}><h2>{agentName(a.id)}</h2><b className="small">{a.service}</b><p className="muted small">{a.role}</p></div>
-              {working && <Tag tone="info">Working</Tag>}</div>
-            <div className="row between"><span className="small muted">{schedule}{claudeOn && s?.ai === 'claude' && ', on Claude'}</span><button className="btn plain" onClick={() => setTeach(a)}><BookOpen size={15} aria-hidden />{on ? `Skills (${on})` : 'Add skills'}</button></div>
-            <div className="row"><button className="btn" style={{ flex: 1 }} onClick={() => setEdit(a)} aria-label={`Set up ${agentName(a.id)}`}>Set up</button><button className="btn" style={{ flex: 1 }} disabled={!ai || !s?.enabled} onClick={() => setRun(a.id)} aria-label={`Run ${agentName(a.id)}`}><Play size={15} aria-hidden />Run</button></div>
-          </article>
-        );
-      })}</div>
+      {!ai && <Notice>No AI is connected yet, so agents cannot start work. You can still set them up, add skills and assign tasks.</Notice>}
+      {TEAMS.map((t) => (
+        <section key={t.id} className="stack" aria-label={t.name}>
+          <div className="teamhead"><h2>{t.name}</h2><span className="muted small">{t.about}</span></div>
+          <div className={`agents ${t.id === 'lead' ? 'top-agent' : ''}`}>{AGENTS.filter((a) => a.team === t.id).map((a) => {
+            const s = of(a.id), working = jobs.data?.some((j) => j.agent_id === a.id && (j.status === 'running' || j.status === 'queued'));
+            const schedule = !s?.enabled ? 'Off' : s.schedule === 'off' ? 'Only when asked' : s.schedule === 'daily' ? 'Every day' : `Every ${DAYS[a.weekday]}`;
+            const on = skills.data?.filter((k) => k.agent_id === a.id && k.enabled).length ?? 0;
+            const card = cards.data?.cards.find((c) => c.agent_id === a.id);
+            return (
+              <article key={a.id} className="panel agentcard">
+                <div className="top"><AgentIcon id={a.id} large /><div><h3>{agentName(a.id)}</h3><span className="muted">{a.service}</span></div>
+                  {working ? <Tag tone="info">Working</Tag> : !s?.enabled ? <Tag>Switched off</Tag> : ai ? <Tag tone="good">Ready</Tag> : <Tag tone="warn">Waiting for AI</Tag>}</div>
+                <p>{a.about}</p>
+                <dl><div><dt>Autonomy</dt><dd>Drafts only, you approve</dd></div><div><dt>Reports to</dt><dd>{a.id === 'jarvis' ? 'You' : agentName('jarvis')}</dd></div><div><dt>Runs</dt><dd>{schedule}{claudeOn && s?.ai === 'claude' && ', on Claude'}</dd></div>
+                  {a.data.length > 0 && <div><dt>Data</dt><dd>{a.data.map((d) => sourceById(d)?.name).join(', ')}</dd></div>}
+                  {a.id === 'jarvis' ? <div><dt>Manages</dt><dd>{SPECIALISTS.length} agents</dd></div> : <div><dt>Score</dt><dd>{card?.score == null ? 'No data yet' : <Link to="/kpis">{card.score} of 100</Link>}{card && card.openTasks > 0 && `, ${plural(card.openTasks, 'open task')}`}</dd></div>}</dl>
+                <div className="acts"><button className="btn" onClick={() => setTeach(a)} aria-label={`Skills for ${agentName(a.id)}`}><BookOpen size={15} aria-hidden />{on ? `Skills (${on})` : 'Add skills'}</button><button className="btn" onClick={() => setEdit(a)} aria-label={`Set up ${agentName(a.id)}`}><Settings2 size={15} aria-hidden />Set up</button>
+                  {ai ? <button className="btn" disabled={!s?.enabled} onClick={() => setRun(a.id)} aria-label={`Run ${agentName(a.id)}`}><Play size={15} aria-hidden />Run</button> : a.id !== 'jarvis' && <button className="btn" onClick={() => setTask(a.id)} aria-label={`Assign a task to ${agentName(a.id)}`}><ClipboardPlus size={15} aria-hidden />Assign task</button>}</div>
+              </article>
+            );
+          })}</div>
+        </section>
+      ))}
       <Panel title="Recent runs">{!jobs.data ? <Loading /> : !jobs.data.length ? <Empty title="No runs yet." /> : <div className="list">{jobs.data.map((j) => <div key={j.id} style={{ alignItems: 'flex-start' }}><AgentIcon id={j.agent_id} /><div className="grow"><b>{agentName(j.agent_id)}, {nameOf(j.client_id)}</b><span className="muted small">{when(j.created_at)}</span>{(j.error || (j.result && j.agent_id !== 'jarvis')) && <p className="small" style={{ marginTop: 4 }}>{j.error || j.result}</p>}</div><JobTag job={j} /></div>)}</div>}</Panel>
+      {task && <TaskForm agentId={task} onClose={() => setTask(null)} />}
       {run && <RunAgentForm agentId={run} onClose={() => setRun(null)} />}
       {edit && of(edit.id) && <SetUp agent={edit} setting={of(edit.id)!} claudeOn={claudeOn} onClose={() => setEdit(null)} />}
       {teach && <Skills agent={teach} skills={skills.data?.filter((k) => k.agent_id === teach.id)} error={skills.error} onClose={() => setTeach(null)} />}
