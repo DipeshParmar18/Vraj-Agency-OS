@@ -119,6 +119,16 @@ They cannot search the web, change ad accounts, publish to websites or send mess
 
 The **Sales** section works without an AI: find businesses on a free map (pick a type, a city and the service to offer, then filter the results), check a website, score the lead, and start from a ready first message. A lead is qualified at 70 or more out of 100, and only with a contact and a need. The standard is in `shared/sales.ts`.
 
+## From a lead to the final payment
+
+**Lead to payment** in the menu lists every step and what is waiting in each. None of it needs an AI or a paid service. The sums, dates and standard texts are in `shared/deals.ts`.
+
+- **Meetings, Proposals, Agreements:** when a client accepts a proposal, **They said yes** adds the client, its starter tasks and onboarding checklist, and drafts the agreement and the first invoice. It is safe to press again if the connection drops.
+- **Invoices:** the database gives the number when an invoice is issued (`VDM/2627/0001`, starting again each 1 April) and then locks it. Set your address, UPI ID, bank details and GSTIN in **Invoices, Your business details**. GST is never added without a GSTIN.
+- **Payments:** part payments, TDS held back by the client, and reminders.
+- **Sending:** the app never sends anything. It opens your own email or WhatsApp with the text filled in, and the browser saves each document as a PDF.
+- The agreement is a plain starting text, not legal advice.
+
 Meta Ads has no data connection yet. That agent works from the brief and the website.
 
 ## Security

@@ -8,7 +8,7 @@ export const STRANGER = '00000000-0000-4000-8000-000000000002';
 export const SECRET_KEY = 'test-secret-key';
 
 export async function createDb() {
-  const pg = new PGlite();
+  const pg = new PGlite({ parsers: { 1082: (day) => day } }); // dates stay plain text, as in Supabase
   await pg.exec(`
     create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
     create schema auth; create schema extensions;
@@ -46,7 +46,7 @@ export async function supabaseFetch(pg: PGlite, req: Request): Promise<Response>
   const who: Who = { role: bearer === SECRET_KEY ? 'service_role' : 'anon' };
   const path = url.pathname.replace('/rest/v1/', '');
   const params: unknown[] = [];
-  const bind = (v: unknown) => `$${params.push(v !== null && typeof v === 'object' && !Array.isArray(v) ? JSON.stringify(v) : v)}`;
+  const bind = (v: unknown) => `$${params.push(v !== null && typeof v === 'object' && (!Array.isArray(v) || typeof v[0] === 'object') ? JSON.stringify(v) : v)}`;
   const single = (req.headers.get('accept') ?? '').includes('vnd.pgrst.object');
   try {
     if (path.startsWith('rpc/')) {

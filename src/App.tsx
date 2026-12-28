@@ -1,4 +1,4 @@
-import { Bot, CheckCheck, ChevronDown, Flag, Handshake, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Plug, Settings as Cog, SquareCheck, Sun, Target, Users } from 'lucide-react';
+import { Bot, CalendarDays, CheckCheck, ChevronDown, ClipboardCheck, FileSignature, FileText, Flag, Handshake, IndianRupee, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Plug, Receipt, RefreshCw, Route as Path, ScrollText, Settings as Cog, SquareCheck, Sun, Target, Users } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation, Link } from 'react-router';
 import { useAi, useEmail } from './lib/auth.js';
@@ -16,6 +16,16 @@ import { Home } from './pages/Home.js';
 import { Integrations } from './pages/Integrations.js';
 import { Jarvis } from './pages/Jarvis.js';
 import { Kpis } from './pages/Kpis.js';
+import { Agreement, Agreements } from './pages/Agreements.js';
+import { Invoice, Invoices } from './pages/Invoices.js';
+import { LeadToPayment } from './pages/LeadToPayment.js';
+import { Meetings } from './pages/Meetings.js';
+import { Onboarding } from './pages/Onboarding.js';
+import { Payments } from './pages/Payments.js';
+import { Print } from './pages/Print.js';
+import { Proposal, Proposals } from './pages/Proposals.js';
+import { Renewals } from './pages/Renewals.js';
+import { Report, Reports } from './pages/Reports.js';
 import { AllLeads, FindLeads, FollowUps, Messages, Qualified, Sales } from './pages/Sales.js';
 import { SalesLead } from './pages/SalesLead.js';
 import { Settings } from './pages/Settings.js';
@@ -24,7 +34,10 @@ import { Team } from './pages/Team.js';
 import { attempt, Empty, Loading, Notice, Toaster } from './ui/bits.js';
 
 const GROUPS = [
-  ['Agency', [['/', 'Dashboard', LayoutDashboard], ['/clients', 'Clients', Users], ['/sales', 'Sales', Handshake], ['/tasks', 'Tasks', SquareCheck], ['/flags', 'Flags', Flag]]],
+  ['Agency', [['/', 'Dashboard', LayoutDashboard], ['/lead-to-payment', 'Lead to payment', Path], ['/clients', 'Clients', Users], ['/sales', 'Sales', Handshake], ['/tasks', 'Tasks', SquareCheck], ['/flags', 'Flags', Flag]]],
+  ['Close deals', [['/meetings', 'Meetings', CalendarDays], ['/proposals', 'Proposals', FileText], ['/agreements', 'Agreements', FileSignature]]],
+  ['Run projects', [['/onboarding', 'Onboarding', ClipboardCheck], ['/reports', 'Monthly reports', ScrollText], ['/renewals', 'Renew or close', RefreshCw]]],
+  ['Money', [['/invoices', 'Invoices', Receipt], ['/payments', 'Payments', IndianRupee]]],
   ['AI team', [['/jarvis', 'Jarvis', MessageCircle], ['/team', 'Agents', Bot], ['/kpis', 'Agent KPIs', Target], ['/approvals', 'Approvals', CheckCheck]]],
   ['Setup', [['/integrations', 'Integrations', Plug], ['/settings', 'Settings', Cog]]],
 ] as const;
@@ -37,7 +50,9 @@ const SALES = [
 const SALES_OPEN = 'sales-menu';
 const Brand = () => <div className="brand"><img src="/icon.svg" alt="" /><span>Vraj Digital Marketing Ai Agency</span></div>;
 
-export const App = () => <TeamProvider><Shell /></TeamProvider>;
+export const App = () => (
+  <TeamProvider><Routes><Route path="print/:kind/:id" element={<Print />} /><Route path="*" element={<Shell />} /></Routes></TeamProvider>
+);
 
 function Shell() {
   const { agentName } = useTeam();
@@ -130,6 +145,19 @@ function Shell() {
               <Route path="sales/messages" element={<Messages />} />
               <Route path="sales/follow-ups" element={<FollowUps />} />
               <Route path="leads" element={<Navigate to="/sales" replace />} />
+              <Route path="lead-to-payment" element={<LeadToPayment />} />
+              <Route path="meetings" element={<Meetings />} />
+              <Route path="proposals" element={<Proposals />} />
+              <Route path="proposals/:id" element={<Proposal />} />
+              <Route path="agreements" element={<Agreements />} />
+              <Route path="agreements/:id" element={<Agreement />} />
+              <Route path="onboarding" element={<Onboarding />} />
+              <Route path="reports" element={<Reports />} />
+              <Route path="reports/:id" element={<Report />} />
+              <Route path="invoices" element={<Invoices />} />
+              <Route path="invoices/:id" element={<Invoice />} />
+              <Route path="payments" element={<Payments />} />
+              <Route path="renewals" element={<Renewals />} />
               <Route path="flags" element={<Flags />} />
               <Route path="kpis" element={<Kpis />} />
               <Route path="tasks" element={<Tasks />} />

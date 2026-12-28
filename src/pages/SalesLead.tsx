@@ -1,4 +1,4 @@
-import { ArrowLeft, Copy, Globe, Mail, Pencil } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Copy, FileText, Globe, Mail, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { FINDINGS, firstMessage, hasContact, isHealth, needLevel, PARTS, readCheck, readLevels, scoreLead, verdict, type Levels } from '../../shared/sales.js';
@@ -24,7 +24,7 @@ export function SalesLead() {
   return (
     <>
       <Link to="/sales/leads" className="btn plain" style={{ justifySelf: 'start' }}><ArrowLeft size={16} aria-hidden />All leads</Link>
-      <Head title={lead.name} actions={<button className="btn" onClick={() => setEditing(true)}><Pencil size={15} aria-hidden />Edit details</button>}>
+      <Head title={lead.name} actions={<><button className="btn" onClick={() => setEditing(true)}><Pencil size={15} aria-hidden />Edit details</button><Link className="btn" to={`/meetings?lead=${lead.id}`}><CalendarDays size={16} aria-hidden />Plan a meeting</Link><Link className="btn" to={`/proposals?lead=${lead.id}`}><FileText size={16} aria-hidden />Write a proposal</Link></>}>
         {[lead.company !== lead.name && lead.company, lead.phone, lead.email, lead.interest].filter(Boolean).join(', ') || 'No contact details yet'}
       </Head>
       <div className="row"><Standing lead={lead} /><Tag>{STAGES.find(([s]) => s === lead.stage)?.[1]}</Tag><span className="muted small">{verdict(lead)?.why}</span></div>

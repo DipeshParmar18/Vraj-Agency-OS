@@ -5,6 +5,8 @@ export const setCurrency = (c: string) => { currency = c; };
 const locale = () => (currency === 'INR' ? 'en-IN' : 'en-US');
 
 export const money = (n: number) => new Intl.NumberFormat(locale(), { style: 'currency', currency, maximumFractionDigits: 0 }).format(n);
+/** Money with paise when there are any, for proposals, invoices and payments. */
+export const exact = (n: number, code = currency) => new Intl.NumberFormat(code === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: code, minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n);
 export function metric(n: number | null, f: MetricFormat) {
   if (n == null) return 'No data';
   if (f === 'money') return money(n);

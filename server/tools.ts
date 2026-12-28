@@ -4,6 +4,7 @@ import { agentById, SPECIALISTS, type AgentId } from '../shared/agents.js';
 import type { GoalProgress } from '../shared/health.js';
 import { SCORE_DAYS, scorecard } from '../shared/scorecard.js';
 import { TASK_STAGES, type TaskStage } from '../shared/tasks.js';
+import { balanceOf, invoiceTotals, proposalTotals, type Agreement, type Invoice, type Payment, type Proposal } from '../shared/deals.js';
 import { placeLead, type Place } from '../shared/places.js';
 import { FINDINGS, hasContact, PARTS, scoreLead, verdict } from '../shared/sales.js';
 import { compare, daysAgo, type MetricRow, type SourceId } from '../shared/metrics.js';
@@ -193,6 +194,25 @@ export function jarvisTools(c: ToolContext, queue: ((agentId: string, clientId: 
       name: 'get_performance', description: 'Real figures for one client and one data source against the period before. Ask for detail only when you need campaigns, queries or pages.',
       inputSchema: z.object({ client_id: uuid, source: sourceEnum, days: z.number().int().min(7).max(45).default(30), detail: z.boolean().default(false) }),
       run: async ({ client_id, source, days, detail }) => out(await performance(db, client_id, source, days, detail)),
+    }),
+    tool({
+      name: 'get_deals_and_money', description: 'Open proposals, agreements, and unpaid invoices with the days each is late. Only the owner can send, sign, issue or record a payment, so say what to do and on which page: Proposals, Agreements, Invoices or Payments.', inputSchema: z.object({}),
+      run: async () => {
+        const [proposals, agreements, invoices, payments] = await Promise.all([
+          db.from('proposals').select('*').in('status', ['draft', 'sent']).order('created_at', { ascending: false }).limit(RECENT),
+          db.from('agreements').select('client_id, title, status, start_date, end_date').in('status', ['draft', 'sent', 'signed']).order('end_date').limit(100),
+          db.from('invoices').select('*').in('status', ['draft', 'issued']).order('created_at', { ascending: false }).limit(1000),
+          db.from('payments').select('*').order('paid_on', { ascending: false }).limit(1000),
+        ]);
+        const paid = must(payments) as Payment[];
+        // Addresses, tax numbers and payment details stay out, because the free AI service may keep what it reads.
+        return out({
+          open_proposals: (must(proposals) as Proposal[]).map((p) => ({ for: p.to_name, title: p.title, status: p.status, sent_on: p.sent_on, valid_until: p.valid_until, price: proposalTotals(p.items) })),
+          agreements: must(agreements) as Partial<Agreement>[],
+          invoices: (must(invoices) as Invoice[]).map((i) => ({ i, b: balanceOf(i, paid, daysAgo(0)) })).filter(({ i, b }) => i.status === 'draft' || b.due > 0)
+            .map(({ i, b }) => ({ client_id: i.client_id, number: i.number || null, status: b.state, due_date: i.due_date, total: invoiceTotals(i).total, still_to_pay: b.due, days_late: b.daysLate, last_reminded_on: i.last_reminded_on })),
+        });
+      },
     }),
     tool({
       name: 'read_draft', description: 'The full text of one draft.', inputSchema: z.object({ draft_id: uuid }),
