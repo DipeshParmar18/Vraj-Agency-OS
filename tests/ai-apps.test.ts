@@ -213,11 +213,11 @@ describe('working through an AI app', () => {
     expect((await chatgpt('start_work', lead)).text).toContain('chose Claude');
     expect(JSON.parse((await use('list_tasks')).text).note).toBeUndefined();
 
-    await choose('gemini'); // not connected, so the newest connected app works
+    await choose('antigravity'); // not connected, so the newest connected app works
     expect(await working()).toBe('chatgpt');
-    const gemini = await connect('https://antigravity.google/oauth-callback');
-    expect(await working()).toBe('gemini');
-    expect((await gemini('start_work', lead)).error).toBe(false);
+    const antigravity = await connect('https://antigravity.google/oauth-callback');
+    expect(await working()).toBe('antigravity');
+    expect((await antigravity('start_work', lead)).error).toBe(false);
     await expect(choose('other')).rejects.toThrow();
   });
 });

@@ -72,6 +72,7 @@ async function auth(path: string, req: Request): Promise<Response> {
   throw new Error(path);
 }
 
+const PASTED = 'AQ.pasted_key-0123456789';
 beforeAll(async () => {
   pg = await createDb();
   Object.assign(process.env, {
@@ -85,8 +86,9 @@ beforeAll(async () => {
     if (url.host === 'db.test') return supabaseFetch(pg, req);
     if (url.host === 'app.test') return (await import('../api/worker.js')).POST(req);
     if (url.host === 'generativelanguage.googleapis.com') {
-      expect(req.headers.get('x-goog-api-key')).toBe('g');
       const body = await req.json();
+      if (url.pathname.endsWith(':generateContent')) return Response.json({}, { status: req.headers.get('x-goog-api-key') === PASTED ? 200 : 400 }); // trying a pasted key
+      expect(req.headers.get('x-goog-api-key')).toBe(process.env.GEMINI_API_KEY || PASTED);
       sent.push(body);
       const next = gemini.shift();
       if (!next) throw new Error('Gemini was called more often than expected');
@@ -575,6 +577,58 @@ describe('agents', () => {
     const daily = await (await import('../api/cron.js')).GET(new Request('https://app.test/api/cron', { headers: { Authorization: 'Bearer cron-secret' } }));
     expect(await daily.json()).toEqual({ synced: 1, queued: 0 });
     expect((await (await (await import('../api/session.js')).GET(new Request('https://app.test/'))).json())).toMatchObject({ missing: [], ai: false });
+    vi.unstubAllEnvs();
+  });
+
+  it('works on a pasted Gemini key, and does the open tasks here', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
+    const sources = async (body: object, cookie?: string) => { const r = await (await import('../api/sources.js')).POST(post(body, cookie)); return { status: r.status, body: await r.json() }; };
+    const agents = async (body: object) => { const r = await (await import('../api/agents.js')).POST(post(body)); return { status: r.status, body: await r.json() }; };
+    const ai = async () => (await (await (await import('../api/session.js')).GET(new Request('https://app.test/', { headers: { cookie: signedIn } }))).json()).ai;
+    expect((await sources({ action: 'gemini_key', key: PASTED }, 'none')).status).toBe(401);
+    expect((await sources({ action: 'gemini_key', key: 'short key' })).body.error).toContain('does not look like');
+    expect((await sources({ action: 'gemini_key', key: 'x'.repeat(39) })).body.error).toContain('did not accept');
+    expect([await ai(), (await agents({ start_tasks: true })).status]).toEqual([false, 409]);
+
+    expect((await sources({ action: 'gemini_key', key: PASTED })).status).toBe(200);
+    expect(await ai()).toBe(true);
+    const everything = JSON.stringify([await as(pg, server, 'select * from ai_keys'), await as(pg, server, 'select * from audit_log')]);
+    expect(everything).not.toContain(PASTED);
+    expect((await (await import('../api/data.js')).POST(post({ op: 'list', table: 'ai_keys' }))).status).toBe(403);
+    await expect(as(pg, { role: 'anon' }, 'select * from ai_keys')).rejects.toThrow(/permission denied/);
+
+    await as(pg, server, 'delete from tasks');
+    await as(pg, server, "insert into tasks (title, agent_id, client_id, status) values ('Check titles', 'seo', $1, 'open'), ('No client', 'seo', null, 'open'), ('Mine', null, null, 'open'), ('Old', 'sales', null, 'done')", [clientId]);
+    gemini = [say('Titles checked.')];
+    const first = await agents({ start_tasks: true });
+    expect(first.body).toEqual({ started: 1, skipped: [{ title: 'No client', reason: expect.stringContaining('Choose a client') }] });
+    expect((await agents({ start_tasks: true })).body.started).toBe(0);
+    await settle();
+    const stages = async () => Object.fromEntries((await as(pg, server, 'select title, status from tasks')).map((t) => [t.title, t.status]));
+    expect(await stages()).toEqual({ 'Check titles': 'review', 'No client': 'open', Mine: 'open', Old: 'done' });
+    expect(JSON.stringify(sent[0].contents)).toContain('Check titles');
+
+    // Run on one task, also when it is In progress with nobody on it. Pressing it twice starts it once.
+    const [{ id: one }] = await as(pg, server, "insert into tasks (title, agent_id, status) values ('Texas leads', 'sales', 'in_progress') returning id");
+    gemini = [say('Leads found.')];
+    expect((await Promise.all([agents({ task_id: one }), agents({ task_id: one })])).map((r) => r.status).sort()).toEqual([200, 409]);
+    await settle();
+    expect((await stages())['Texas leads']).toBe('review');
+    expect((await agents({ task_id: one })).body.error).toContain('back to To do');
+    const [{ id: mine }] = await as(pg, server, "select id from tasks where title = 'Mine'");
+    expect((await agents({ task_id: mine })).status).toBe(400);
+
+    // A run that fails puts its task back.
+    await as(pg, server, "delete from tasks where title = 'No client'");
+    await as(pg, server, "update tasks set status = 'open' where title = 'Check titles'");
+    gemini = [answer([], 'SAFETY')];
+    expect((await agents({ start_tasks: true })).body.started).toBe(1);
+    await settle();
+    expect((await stages())['Check titles']).toBe('open');
+
+    expect((await sources({ action: 'remove_gemini_key' })).status).toBe(200);
+    expect(await ai()).toBe(false);
+    await as(pg, server, 'delete from tasks');
     vi.unstubAllEnvs();
   });
 

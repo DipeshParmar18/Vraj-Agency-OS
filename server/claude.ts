@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { aiReady, runAgent, type Runner } from './ai.js';
+import { aiReady, geminiSince, runAgent, type Runner } from './ai.js';
 import { env, hasEnv, HttpError } from './env.js';
 import { must } from './http.js';
 
@@ -19,12 +19,12 @@ async function requestsLeft(db: SupabaseClient): Promise<number> {
 
 /** The AI an agent uses now: Claude when the owner allows it, otherwise the free one. Either can be missing. */
 export async function aiFor(db: SupabaseClient, agentId: string): Promise<Runner> {
-  if (!aiReady()) throw new HttpError(503, 'The AI team is switched off, because no AI is connected yet.');
+  if (!(await aiReady(db))) throw new HttpError(503, 'The AI team is switched off, because no AI is connected yet.');
   if (hasEnv('ANTHROPIC_API_KEY')) {
     const { ai } = must(await db.from('agent_settings').select('ai').eq('agent_id', agentId).single());
     if (ai === 'claude' && (await requestsLeft(db)) > 0) return runClaude;
   }
-  if (!hasEnv('GEMINI_API_KEY')) throw new HttpError(503, 'This agent has no AI to use. Choose Claude for it in AI team, and check the daily Claude number in Settings.');
+  if (!(await geminiSince(db))) throw new HttpError(503, 'This agent has no AI to use. Choose Claude for it in AI team, and check the daily Claude number in Settings.');
   return runAgent;
 }
 

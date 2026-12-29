@@ -2,7 +2,8 @@ import { createMcpHandler } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { allow, AllowRequest, appOfKey, connectedApps, mcpUrl, OAuthError, register, resourceInfo, serverInfo, token, workingNow } from '../server/app-links.js';
 import { appServer } from '../server/app-tools.js';
-import { appUrl, HttpError } from '../server/env.js';
+import { appUrl, hasEnv, HttpError } from '../server/env.js';
+import { geminiSince } from '../server/ai.js';
 import { adminDb, handle, json, must, requireOwner } from '../server/http.js';
 
 // Everything the owner's AI apps need, in one file, because Vercel's free plan allows 12 server functions.
@@ -37,8 +38,9 @@ export const GET = handle(async (request) => {
     case 'resource': return json(resourceInfo());
     case 'server': return json(serverInfo());
     case 'apps': {
-      const db = await requireOwner(request), apps = await connectedApps(db);
-      return json({ address: mcpUrl(), apps, working: await workingNow(db, apps) });
+      const db = await requireOwner(request);
+      const [apps, working, since] = await Promise.all([connectedApps(db), workingNow(db), geminiSince(db)]);
+      return json({ address: mcpUrl(), apps, working, gemini: since ? (hasEnv('GEMINI_API_KEY') ? 'hosting' : 'saved') : null });
     }
     default: throw new HttpError(405, 'Not allowed.');
   }

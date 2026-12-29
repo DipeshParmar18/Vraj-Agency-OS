@@ -26,7 +26,7 @@ export const GET = handle(async (request) => {
   const signedIn = !missing.length && await hasSession(request, adminDb());
   const owner = signedIn ? (await adminDb().from('owner').select('email').maybeSingle()).data : null;
   const app = signedIn && (await connectedApps(adminDb())).length > 0;
-  return json({ signed_in: signedIn, missing, ai: aiReady(), app, ...(owner && { email: owner.email }) });
+  return json({ signed_in: signedIn, missing, ai: signedIn && await aiReady(adminDb()), app, ...(owner && { email: owner.email }) });
 });
 
 /** Each try is recorded before it is counted, so many tries at once cannot slip through. */

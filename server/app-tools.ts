@@ -7,6 +7,7 @@ import type { Place } from '../shared/places.js';
 import { workingNow } from './app-links.js';
 import { must } from './http.js';
 import { systemPrompt } from './prompts.js';
+import { taskText } from './worker.js';
 import { clientTools, jarvisTools, salesTools, type SearchMemory } from './tools.js';
 import type { Tool } from './ai.js';
 
@@ -79,7 +80,7 @@ async function startWork(db: SupabaseClient, w: { task_id?: string; agent_id?: A
   const setting = must(await db.from('agent_settings').select('enabled, name').eq('agent_id', agent.id).single());
   const name = setting.name || agent.name;
   if (!setting.enabled) throw new Error(`${name} is switched off. The owner can turn it on in the app, under Agents.`);
-  const instruction = [task && [task.title, task.details !== task.title && task.details].filter(Boolean).join('\n'), w.instruction].filter(Boolean).join('\n') || agent.defaultTask;
+  const instruction = [task && taskText(task), w.instruction].filter(Boolean).join('\n') || agent.defaultTask;
   const brief = await systemPrompt(db, agent, 'job');
   const run = must(await db.from('app_runs').insert({ agent_id: agent.id, client_id, task_id: task?.id ?? null, instruction }).select('id').single());
   if (task) must(await db.from('tasks').update({ status: 'in_progress' }).eq('id', task.id).select('id'));

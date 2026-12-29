@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { removeGeminiKey, saveGeminiKey } from '../server/ai.js';
 import { encrypt, storageKey } from '../server/crypto.js';
 import { hasEnv, HttpError } from '../server/env.js';
 import { accessToken, listAccounts, readSecret } from '../server/google.js';
@@ -15,19 +16,23 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('unlink'), source_id: id }),
   z.object({ action: z.literal('sync'), source_id: id }),
   z.object({ action: z.literal('disconnect'), connection_id: id }),
+  z.object({ action: z.literal('gemini_key'), key: z.string().trim().regex(/^[\w.-]{20,300}$/, 'That does not look like a Gemini key. Copy the whole key, and paste it again.') }),
+  z.object({ action: z.literal('remove_gemini_key') }),
 ]);
 
 /** Everything about integrations. Tokens go in and never come back out. */
 export const POST = handle(async (request) => {
   const db = await requireOwner(request);
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) throw new HttpError(400, 'Some details are missing or not valid.');
+  if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.path[0] === 'key' ? parsed.error.issues[0].message : 'Some details are missing or not valid.');
   const b = parsed.data;
   const sync = async (sourceId: string) => syncSource(db, must(await db.from('client_sources').select('*').eq('id', sourceId).single()) as SourceRow);
 
   switch (b.action) {
     case 'status': // says only whether each value is set
       return json(Object.fromEntries(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'ENCRYPTION_KEY', 'CRON_SECRET'].map((k) => [k, hasEnv(k)])));
+    case 'gemini_key': await saveGeminiKey(db, b.key); return json({ ok: true });
+    case 'remove_gemini_key': await removeGeminiKey(db); return json({ ok: true });
     case 'accounts':
       return json({ accounts: await listAccounts(b.source, await accessToken(db, b.connection_id)) });
     case 'link': {

@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { createHash, createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { appFor, sameReturn, workingApp, type AppId } from '../shared/apps.js';
+import { geminiSince } from './ai.js';
 import { derive, randomToken, safeEqual, sha256 } from './crypto.js';
 import { appUrl, HttpError } from './env.js';
 import { must } from './http.js';
@@ -92,7 +93,13 @@ export async function connectedApps(db: SupabaseClient) {
   return rows.flatMap(({ redirect_uri, ...row }) => { const app = appFor(redirect_uri)?.id; return app ? [{ ...row, app }] : []; });
 }
 
-/** The connected app that does the agents' work now. */
-export async function workingNow(db: SupabaseClient, apps?: { app: AppId }[]): Promise<AppId | null> {
-  return workingApp(apps ?? await connectedApps(db), must(await db.from('settings').select('working_app').single()).working_app);
+/** Every AI that is connected, the newest first: the owner's apps, and Gemini when it has a key. */
+export async function connectedAis(db: SupabaseClient): Promise<{ app: AppId; created_at: string }[]> {
+  const [apps, since] = await Promise.all([connectedApps(db), geminiSince(db)]);
+  return [...apps, ...(since ? [{ app: 'gemini' as const, created_at: since }] : [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+}
+
+/** The connected AI that does the agents' work now. */
+export async function workingNow(db: SupabaseClient): Promise<AppId | null> {
+  return workingApp(await connectedAis(db), must(await db.from('settings').select('working_app').single()).working_app);
 }

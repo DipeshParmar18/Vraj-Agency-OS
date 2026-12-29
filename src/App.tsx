@@ -79,8 +79,8 @@ function Shell() {
   const busy = jobs.data?.some((j) => j.status === 'queued' || j.status === 'running');
   useEffect(() => {
     if (!busy) return;
-    const t = setInterval(() => { if (!document.hidden) refresh('agent_jobs', 'work_items', 'leads'); }, 6000);
-    return () => clearInterval(t);
+    const t = setInterval(() => { if (!document.hidden) refresh('agent_jobs', 'work_items', 'leads', 'tasks'); }, 6000);
+    return () => { clearInterval(t); refresh('work_items', 'leads', 'tasks'); };
   }, [busy]);
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [pathname]);
 
