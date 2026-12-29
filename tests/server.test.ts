@@ -175,6 +175,26 @@ describe('qualifying leads', () => {
   });
 });
 
+describe('checking a client website', () => {
+  it('explains what stops a check, and lets an agent reuse one from the last day', async () => {
+    const { POST } = await import('../api/site-check.js');
+    const [{ id }] = await as(pg, server, "insert into clients (name) values ('Site') returning id");
+    const ask = async (cookie?: string) => { const r = await POST(post({ client_id: id }, cookie)); return [r.status, (await r.json()).error]; };
+    expect((await ask('none=1'))[0]).toBe(401);
+    expect(await ask()).toEqual([400, expect.stringContaining('No website')]);
+    const website = 'https://www.facebook.com/site';
+    await as(pg, server, 'update clients set website = $1 where id = $2', [website, id]);
+    expect(await ask()).toEqual([422, expect.stringContaining('social media')]);
+    const payload = { website, site: website, pages: [], problems: [{ id: 'broken', where: ['/gone'] }], sitemap: null, not_checked: [] };
+    await as(pg, server, "insert into source_snapshots (client_id, source, payload) values ($1, 'website', $2)", [id, JSON.stringify(payload)]);
+    const { clientTools } = await import('../server/tools.js');
+    const run = (client: { id: string; website: string }) => (clientTools({ db: adminDb(), agentId: 'seo', client }) as any[]).find((t) => t.name === 'check_website').run({});
+    expect(await run({ id, website })).toContain('/gone');
+    await expect(run({ id, website: 'https://www.facebook.com/new' })).rejects.toThrow('social media'); // the address changed, so the old check does not count
+    await as(pg, server, 'delete from clients where id = $1', [id]);
+  });
+});
+
 describe('finding businesses', () => {
   const city = [{ lat: '23.02', lon: '72.57', display_name: 'Ahmedabad, Gujarat, India', boundingbox: ['22.9', '23.1', '72.4', '72.7'] }];
   const elements = [
@@ -566,6 +586,20 @@ describe('agents', () => {
     expect(await as(pg, server, "select agent_id from agent_settings where not enabled")).toEqual([{ agent_id: 'web' }]);
     await as(pg, server, "update agent_settings set enabled = true");
     await as(pg, server, "delete from tasks where title = 'Write the SEO plan'");
+  });
+
+  it('changes something by voice only after a yes to what Jarvis said', async () => {
+    const { POST } = await import('../api/jarvis.js');
+    const task = { client_id: null, agent_id: 'seo', title: 'Spoken task', due_date: null };
+    const made = () => as(pg, server, "select id from tasks where title = 'Spoken task'");
+    gemini = [use('create_task', task), say('I will add a spoken task for Captain America. Yes?')];
+    const first = await (await POST(post({ conversation_id: null, message: 'Add a spoken task', spoken: true }))).text();
+    expect(await made()).toHaveLength(0);
+    expect(sent[0].systemInstruction.parts[0].text).toContain('read aloud');
+    gemini = [use('create_task', task), say('Added.')];
+    await (await POST(post({ conversation_id: first.match(/"conversation_id":"([^"]+)"/)![1], message: 'Yes', spoken: true }))).text();
+    expect(await made()).toHaveLength(1);
+    await as(pg, server, "delete from tasks where title = 'Spoken task'");
   });
 
   it('uses Claude only for the agents picked, only when allowed, and only up to the limit', async () => {

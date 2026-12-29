@@ -2,6 +2,7 @@ import type { AppId } from '../../shared/apps.js';
 import type { Business, ClientContact } from '../../shared/deals.js';
 import type { SourceId } from '../../shared/metrics.js';
 import type { TaskStage } from '../../shared/tasks.js';
+import type { WebsiteReport } from '../../shared/website.js';
 
 export interface Client extends Partial<ClientContact> { id: string; name: string; industry: string; website: string; status: 'onboarding' | 'active' | 'paused' | 'ended'; contract: string; monthly_value: number; services: string[]; brief: string; notes: string; created_at: string }
 export interface Goal { id: string; client_id: string; source: string; metric: string; target: number }
@@ -16,4 +17,5 @@ export interface Conversation { id: string; title: string; created_at: string }
 export interface Message { id: string; conversation_id: string; role: 'user' | 'assistant'; content: string; created_at: string }
 export interface Connection { id: string; provider: 'google' | 'clarity'; label: string; status: 'connected' | 'needs_reconnect'; created_at: string }
 export interface ClientSource { id: string; client_id: string; connection_id: string; source: SourceId; external_name: string; last_synced_at: string | null; last_error: string }
+export interface WebsiteCheck { client_id: string; captured_at: string; payload: WebsiteReport }
 export interface AuditRow { id: number; at: string; action: string; entity: string; detail: string }

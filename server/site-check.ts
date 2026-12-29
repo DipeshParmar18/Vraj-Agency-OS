@@ -5,14 +5,18 @@ import { must } from './http.js';
 import { openPage, summarizeHtml } from './web-page.js';
 
 const SOCIAL = /(^|\.)(facebook|instagram|linkedin|youtube|twitter|x|justdial|indiamart)\.com$/;
-const TRACKING = /googletagmanager\.com|google-analytics\.com|\bgtag\(|\bfbq\(|connect\.facebook\.net|clarity\.ms|plausible\.io|matomo/i;
+export const TRACKING = /googletagmanager\.com|google-analytics\.com|\bgtag\(|\bfbq\(|connect\.facebook\.net|clarity\.ms|plausible\.io|matomo/i;
+
+const QUICK = /href\s*=\s*["']?(tel:|mailto:|https?:\/\/(wa\.me|api\.whatsapp\.com))/i;
+/** A page made by scripts has little text in its code, so its content cannot be judged. */
+export const isBuilt = (text: string, html: string) => text.length < 200 && /<script/i.test(html);
+export const hasQuickContact = (forms: number, html: string) => forms > 0 || QUICK.test(html);
 
 /** Problems that the page's own code shows. A page built by scripts has little text here, so its content is not judged. */
 export function inspect(html: string): FindingId[] {
-  const s = summarizeHtml(html), built = s.text.length < 200 && /<script/i.test(html);
-  const quick = s.forms > 0 || /href\s*=\s*["']?(tel:|mailto:|https?:\/\/(wa\.me|api\.whatsapp\.com))/i.test(html);
+  const s = summarizeHtml(html), built = isBuilt(s.text, html);
   const found: [FindingId, boolean][] = [
-    ['hidden', /\bnoindex\b/i.test(s.robots)], ['mobile', !s.has_mobile_viewport], ['contact', !built && !quick],
+    ['hidden', /\bnoindex\b/i.test(s.robots)], ['mobile', !s.has_mobile_viewport], ['contact', !built && !hasQuickContact(s.forms, html)],
     ['title', !s.title], ['description', !s.meta_description], ['heading', !built && !s.h1.length], ['tracking', !TRACKING.test(html)],
   ];
   return found.filter(([, is]) => is).map(([id]) => id);
@@ -21,23 +25,30 @@ export function inspect(html: string): FindingId[] {
 const GONE = new Set(['ENOTFOUND', 'ENODATA']);
 const NOT_SECURE = /^(ECONNREFUSED|EPROTO|ERR_TLS_.*|CERT_.*|DEPTH_ZERO_.*|SELF_SIGNED_.*|UNABLE_TO_.*)$/;
 
-export async function checkSite(website: string): Promise<FindingId[]> {
+type First = Awaited<ReturnType<typeof openPage>>;
+/** The first page of a website, or the reason why there is nothing to read. */
+export async function openFirst(website: string): Promise<First | 'social' | 'down' | 'insecure'> {
   const u = new URL(website);
-  if (SOCIAL.test(u.hostname)) return ['social'];
+  if (SOCIAL.test(u.hostname)) return 'social';
   u.protocol = 'https:';
   let page;
   try { page = await openPage(u.href); }
   catch (e) {
     const code = (e as NodeJS.ErrnoException).code ?? '';
-    if (GONE.has(code)) return ['down'];
-    if (NOT_SECURE.test(code)) return ['insecure'];
+    if (GONE.has(code)) return 'down';
+    if (NOT_SECURE.test(code)) return 'insecure';
     console.error('site check', code || (e as Error).message);
     throw new HttpError(422, 'That website could not be checked from here. Open it yourself, and write what you see in the notes.');
   }
-  if ([404, 410, 500].includes(page.status)) return ['down'];
+  if ([404, 410, 500].includes(page.status)) return 'down';
   // Many sites turn away automated visitors. That says nothing about the site itself.
   if (page.status >= 400) throw new HttpError(422, 'That website does not allow automatic checks. Open it yourself, and write what you see in the notes.');
-  return inspect(page.html);
+  return page;
+}
+
+export async function checkSite(website: string): Promise<FindingId[]> {
+  const first = await openFirst(website);
+  return typeof first === 'string' ? [first] : inspect(first.html);
 }
 
 /** Checks a lead's website and saves the result in its notes. */

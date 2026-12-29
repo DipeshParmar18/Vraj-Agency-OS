@@ -133,11 +133,13 @@ export function appServer(db: SupabaseClient, app: AppId): McpServer {
   const jarvis = jarvisTools(nobody, async () => { throw new Error('Not available here.'); });
   for (const t of jarvis) if (READ_FROM_JARVIS.includes(t.name) || ADD_FROM_JARVIS.includes(t.name)) add(t.name, titled(t.name), t.description, t.inputSchema, READ_FROM_JARVIS.includes(t.name), t.run);
 
-  const readPage = clientTools({ ...nobody, client: { id: '', website: '' } }).find((t) => t.name === 'read_web_page')!;
+  const ofClient = clientTools({ ...nobody, client: { id: '', website: '' } });
+  const readPage = ofClient.find((t) => t.name === 'read_web_page')!, checkWebsite = ofClient.find((t) => t.name === 'check_website')!;
   const sales = salesTools(nobody);
   const work = (t: Tool, description = t.description, schema = t.inputSchema as z.ZodObject, readOnly = false) =>
     add(t.name, titled(t.name), description, schema.extend(WORK_ID), readOnly, ({ work_id, ...input }) => useTool(db, work_id, t.name, input));
   work(readPage, "Reads a live page on the website of the client this work is for: title, meta description, headings, schema, links and text.", undefined, true);
+  work(checkWebsite);
   for (const t of sales) {
     if (t.name !== 'save_draft') work(t, `Sales only. ${t.description}`, undefined, t.name === 'list_leads' || t.name === 'find_businesses');
     else work(t, 'Saves one finished piece of work for the owner to approve. Nothing goes live or is sent from here. Use one call for each separate piece.', (t.inputSchema as z.ZodObject).extend({ lead_id: uuid.optional().describe('Needed for sales work') }));

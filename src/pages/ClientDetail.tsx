@@ -15,12 +15,13 @@ import { Chart } from '../ui/Chart.js';
 import { addStarterTasks, ClientForm, GoalForm, RunAgentForm, TaskForm } from '../ui/forms.js';
 import { InsightList } from '../ui/InsightList.js';
 import { TaskBoard } from '../ui/TaskBoard.js';
+import { WebsiteCheck } from '../ui/WebsiteCheck.js';
 import { StatusTag } from './Clients.js';
 import { RunDetails } from '../ui/RunDetails.js';
 import { JobTag } from './Home.js';
 import { SourceList } from './Integrations.js';
 
-const TABS = [['', 'Overview'], ['brief', 'Client brief'], ['performance', 'Performance and goals'], ['work', 'Agents and drafts'], ['tasks', 'Tasks'], ['data', 'Integrations']] as const;
+const TABS = [['', 'Overview'], ['brief', 'Client brief'], ['performance', 'Performance and goals'], ['website', 'Website check'], ['work', 'Agents and drafts'], ['tasks', 'Tasks'], ['data', 'Integrations']] as const;
 
 export function ClientDetail() {
   const { id = '', tab = '' } = useParams();
@@ -57,6 +58,7 @@ export function ClientDetail() {
       <nav className="tabs" aria-label="Client">{TABS.map(([t, label]) => <NavLink key={t} end to={`/clients/${id}${t && `/${t}`}`}>{label}</NavLink>)}</nav>
       {tab === '' && <Overview c={c} />}
       {tab === 'performance' && <Performance c={c} />}
+      {tab === 'website' && <WebsiteCheck client={c} />}
       {tab === 'work' && <Work c={c} />}
       {tab === 'tasks' && <ClientTasks c={c} />}
       {tab === 'brief' && <Brief c={c} />}

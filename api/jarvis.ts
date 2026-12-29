@@ -7,9 +7,10 @@ import { HttpError } from '../server/env.js';
 import { handle, must, requireOwner } from '../server/http.js';
 import { systemPrompt } from '../server/prompts.js';
 import { jarvisTools } from '../server/tools.js';
+import { SPOKEN, spokenTools } from '../server/spoken.js';
 import { enqueue, kickWorker } from '../server/worker.js';
 
-const Body = z.object({ conversation_id: z.string().uuid().nullable(), message: z.string().trim().min(1).max(8000) });
+const Body = z.object({ conversation_id: z.string().uuid().nullable(), message: z.string().trim().min(1).max(8000), spoken: z.boolean().default(false) });
 const MESSAGES_PER_HOUR = 60;
 
 /** Chat with Jarvis. The reply streams back as server-sent events. */
@@ -17,7 +18,7 @@ export const POST = handle(async (request) => {
   const db = await requireOwner(request);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw new HttpError(400, 'Write a message of up to 8,000 characters.');
-  const { message } = parsed.data;
+  const { message, spoken } = parsed.data;
 
   const { count, error } = await db.from('messages').select('id', { count: 'exact', head: true })
     .eq('role', 'user').gte('created_at', new Date(Date.now() - 3_600_000).toISOString());
@@ -38,7 +39,8 @@ export const POST = handle(async (request) => {
   must(await db.from('messages').insert({ conversation_id: id, role: 'user', content: message }).select('id'));
 
   const jarvis = agentById('jarvis')!;
-  const system = await systemPrompt(db, jarvis, 'chat');
+  const system = `${await systemPrompt(db, jarvis, 'chat')}${spoken ? `\n\n${SPOKEN}` : ''}`;
+  const asked = past.at(-1)?.role === 'assistant'; // a yes only counts as an answer to Jarvis
   const encoder = new TextEncoder();
   const abort = new AbortController();
   const stream = new ReadableStream<Uint8Array>({
@@ -49,11 +51,11 @@ export const POST = handle(async (request) => {
       try {
         await run({
           db, agentId: 'jarvis', system, signal: abort.signal, effort: 'low', maxTurns: 14, timeoutMs: 50_000, // Netlify stops a reply after 60 seconds
-          tools: jarvisTools({ db, agentId: 'jarvis', client: null }, async (agent_id, client_id, instruction) => {
+          tools: spokenTools(spoken, asked, message, jarvisTools({ db, agentId: 'jarvis', client: null }, async (agent_id, client_id, instruction) => {
             const job = await enqueue(db, { agent_id, client_id, instruction, trigger: 'jarvis' });
             await kickWorker();
             return job;
-          }),
+          })),
           messages: [...past as ChatMessage[], { role: 'user', content: `${message}\n\n(Today is ${new Date().toISOString().slice(0, 10)}.)` }],
           onText: (text) => { reply += text; send({ type: 'text', text }); },
           onTool: (name) => send({ type: 'tool', name }),

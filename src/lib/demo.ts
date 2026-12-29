@@ -1,6 +1,7 @@
 import { noteCheck, scoreLead } from '../../shared/sales.js';
 import { AGENTS, agentById } from '../../shared/agents.js';
 import { compare, daysAgo, type MetricRow } from '../../shared/metrics.js';
+import type { WebsiteReport } from '../../shared/website.js';
 import { DEAL_DEFAULTS, demoBusiness, demoDeals, demoIssue } from './demo-deals.js';
 import type { JarvisEvent, Store } from './store.js';
 import type { Client, Goal, Job, Lead, Task, WorkItem } from './types.js';
@@ -85,7 +86,7 @@ const tables: Record<string, Record<string, any>[]> = {
   ...demoDeals({ solar: clients[0], dental: clients[1], home: clients[2] }, leads),
   agent_settings: AGENTS.map((a) => ({ agent_id: a.id, enabled: true, instructions: '', name: '', avatar: '', ai: 'gemini', schedule: a.id === 'jarvis' || a.id === 'sales' ? 'daily' : a.id === 'meta_ads' || a.id === 'web' ? 'off' : 'weekly' })),
   agent_skills: [{ id: id(), agent_id: 'google_ads', title: 'Sample: negative keyword checklist', content: '1. Look at the last 30 days of search terms.\n2. List every term with spend and no conversions.\n3. Suggest phrase match unless one exact search is the problem.\n4. Never block a term that contains the client\'s brand name.', enabled: true, created_at: ago(50) }],
-  conversations: [], messages: [], audit_log: [],
+  conversations: [], messages: [], audit_log: [], source_snapshots: [],
   connections: [{ id: google, provider: 'google', label: 'sample@example.com', status: 'connected', created_at: ago(900) }],
   client_sources: ([['google_ads', C.solar], ['gsc', C.solar], ['ga4', C.solar], ['google_ads', C.dental], ['gsc', C.dental]] as const)
     .map(([source, client_id]) => ({ id: id(), client_id, connection_id: google, source, external_name: 'Sample account', last_synced_at: ago(2), last_error: '' })),
@@ -118,9 +119,26 @@ export const demoStore: Store = {
   },
 };
 
+const demoWebsite = (website: string): WebsiteReport => ({
+  website, site: new URL(website).origin, sitemap: { url: `${new URL(website).origin}/sitemap.xml`, pages: 21 },
+  problems: [
+    { id: 'broken', where: ['/old-offer'] }, { id: 'contact', where: [] }, { id: 'same_title', where: ['/services', '/pricing'] },
+    { id: 'no_description', where: ['/about', '/pricing', '/contact'] }, { id: 'thin', where: ['/contact'] }, { id: 'alt', where: ['/', '/gallery'] }, { id: 'tracking', where: [] },
+  ],
+  pages: ([['/', 200, 'Sample business: home', 'A short sample description.', 640], ['/services', 200, 'Our services', 'What we do.', 420], ['/pricing', 200, 'Our services', '', 260], ['/about', 200, 'About us', '', 310], ['/gallery', 200, 'Gallery', 'Recent work.', 180], ['/contact', 200, 'Contact', '', 60], ['/old-offer', 404, '', '', 0]] as const)
+    .map(([path, status, title, description, words]) => ({ path, status, title, description, words, seconds: 0.6 })),
+  not_checked: ['14 more pages. One check reads up to 15.', 'Google speed scores, backlinks, the Google Business Profile, and how pages look.'],
+});
+
 const PREVIEW = 'This is the preview with sample data, so nothing was sent. It works after you finish the setup steps.';
 export async function demoApi(path: string, body: any): Promise<unknown> {
   if (path === 'sources' && body.action === 'status') return { GOOGLE_CLIENT_ID: false, GOOGLE_CLIENT_SECRET: false };
+  if (path === 'site-check' && body.client_id) {
+    const { website } = clients.find((c) => c.id === body.client_id)!;
+    tables.source_snapshots = tables.source_snapshots.filter((s) => s.client_id !== body.client_id);
+    tables.source_snapshots.push({ client_id: body.client_id, source: 'website', captured_at: new Date().toISOString(), payload: demoWebsite(website) });
+    return { ok: true };
+  }
   if (path === 'site-check') {
     const lead = tables.leads.find((l) => l.id === body.lead_id)!;
     lead.notes = noteCheck(lead.notes, ['mobile', 'description', 'tracking'], body.today);

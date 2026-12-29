@@ -12,7 +12,7 @@ const ACCESS = new Map<string, Op[]>(Object.entries({
   meetings: ALL, proposals: ALL, agreements: ALL, checklist_items: ALL, reports: ALL, invoices: ALL, payments: ['list', 'insert', 'remove'],
   settings: EDIT, agent_settings: EDIT, work_items: EDIT,
   conversations: ['list', 'remove'],
-  agent_jobs: VIEW, messages: VIEW, connections: VIEW, client_sources: VIEW, metric_daily: VIEW, audit_log: VIEW,
+  agent_jobs: VIEW, messages: VIEW, connections: VIEW, client_sources: VIEW, metric_daily: VIEW, source_snapshots: VIEW, audit_log: VIEW,
 }));
 
 const name = z.string().regex(/^[a-z_]{1,40}$/);
