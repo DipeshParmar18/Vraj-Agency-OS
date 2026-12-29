@@ -4,12 +4,15 @@ import { isDemo, onSignedOut, serverCall } from './store.js';
 
 const NAME = 'Vraj Digital Marketing Ai Agency';
 const MIN_PASSWORD = 12;
-interface Session { signed_in: boolean; missing: string[]; ai: boolean; email?: string }
+interface Session { signed_in: boolean; missing: string[]; ai: boolean; app?: boolean; email?: string }
 type View = 'sign_in' | 'create' | 'forgot' | 'sent' | 'opened' | 'choose';
 
 const Ai = createContext(true);
 /** False while no AI is connected, so the agents cannot work. */
 export const useAi = () => useContext(Ai);
+const App = createContext(false);
+/** True while the owner's AI app is connected, so work can be started there. */
+export const useApp = () => useContext(App);
 const Email = createContext('');
 /** The email of the signed-in owner. */
 export const useEmail = () => useContext(Email);
@@ -77,7 +80,7 @@ export function Gate({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => { check(); return onSignedOut(() => { setView('sign_in'); setSession((s) => ({ missing: [], ai: s?.ai ?? true, signed_in: false })); }); }, [check]);
 
-  if (isDemo || (session?.signed_in && view !== 'opened' && view !== 'choose')) return <Ai value={isDemo || session!.ai}><Email value={isDemo ? 'owner@example.com' : session!.email ?? ''}>{children}</Email></Ai>;
+  if (isDemo || (session?.signed_in && view !== 'opened' && view !== 'choose')) return <Ai value={isDemo || session!.ai}><App value={!isDemo && Boolean(session!.app)}><Email value={isDemo ? 'owner@example.com' : session!.email ?? ''}>{children}</Email></App></Ai>;
   if (!session && !error) return <Loading />;
   const enter = () => { setView('sign_in'); setSession((s) => ({ ...s!, signed_in: true })); check(); };
   return (

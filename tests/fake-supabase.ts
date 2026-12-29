@@ -61,7 +61,8 @@ export async function supabaseFetch(pg: PGlite, req: Request): Promise<Response>
     for (const [k, raw] of url.searchParams) {
       if (['select', 'order', 'limit', 'offset', 'columns', 'on_conflict'].includes(k)) continue;
       const [, op, value] = raw.match(/^(\w+)\.([\s\S]*)$/)!;
-      if (op === 'in') where.push(`${ident(k)}::text in (${value.slice(1, -1).split(',').map((v) => bind(v.replace(/^"|"$/g, ''))).join()})`);
+      if (op === 'is') where.push(`${ident(k)} is ${value === 'null' ? 'null' : 'not null'}`);
+      else if (op === 'in') where.push(`${ident(k)}::text in (${value.slice(1, -1).split(',').map((v) => bind(v.replace(/^"|"$/g, ''))).join()})`);
       else where.push(`${ident(k)} ${OPS[op]} ${bind(value)}`);
     }
     const filter = where.length ? ` where ${where.join(' and ')}` : '';

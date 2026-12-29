@@ -1,9 +1,10 @@
 import { BookOpen, ClipboardPlus, Play, Settings2, Trash2, Upload } from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
 import { Link } from 'react-router';
+import { START_WORDS } from '../../shared/apps.js';
 import { AGENTS, SPECIALISTS, TEAMS, type Agent } from '../../shared/agents.js';
 import { sourceById } from '../../shared/metrics.js';
-import { useAi } from '../lib/auth.js';
+import { useAi, useApp } from '../lib/auth.js';
 import { plural, when } from '../lib/format.js';
 import { useClientNames } from '../lib/hooks.js';
 import { MAX_SKILL, readPicture, readSkills } from '../lib/skills.js';
@@ -25,7 +26,7 @@ export function Team() {
   const used = useQuery(['agent_jobs'], () => store.rpc('ai_requests_today') as Promise<number>);
   const { nameOf } = useClientNames();
   const { agentName } = useTeam();
-  const ai = useAi();
+  const ai = useAi(), app = useApp();
   const cards = useScorecards();
   const [task, setTask] = useState<string | null>(null);
   const [run, setRun] = useState<string | null>(null);
@@ -41,7 +42,7 @@ export function Team() {
       <Head title="Agents" actions={ai && used.data != null && <div style={{ width: 280 }} className="stack"><div className="row between small"><span className="muted">Free AI requests today</span><b className="num">{spent} of {limit}</b></div><div className="bar"><i className={spent >= limit ? 'bad' : spent > limit * 0.8 ? 'warn' : 'good'} style={{ width: `${limit ? Math.min(100, (spent / limit) * 100) : 100}%` }} /></div></div>}>
         {agentName('jarvis')} runs the team. Each agent has one job, and nothing goes live without you.
       </Head>
-      {!ai && <Notice>No AI is connected yet, so agents cannot start work. You can still set them up, add skills and assign tasks.</Notice>}
+      {!ai && <Notice>{app ? <>The agents work through your AI app. Assign tasks here, then open that app and type <b>{START_WORDS}</b>.</> : <>Agents cannot start work yet. <Link to="/integrations">Connect an AI app</Link>. You can already set them up and assign tasks.</>}</Notice>}
       {TEAMS.map((t) => (
         <section key={t.id} className="stack" aria-label={t.name}>
           <div className="teamhead"><h2>{t.name}</h2><span className="muted small">{t.about}</span></div>
@@ -53,7 +54,7 @@ export function Team() {
             return (
               <article key={a.id} className="panel agentcard">
                 <div className="top"><AgentIcon id={a.id} large /><div><h3>{agentName(a.id)}</h3><span className="muted">{a.service}</span></div>
-                  {working ? <Tag tone="info">Working</Tag> : !s?.enabled ? <Tag>Switched off</Tag> : ai ? <Tag tone="good">Ready</Tag> : <Tag tone="warn">Waiting for AI</Tag>}</div>
+                  {working ? <Tag tone="info">Working</Tag> : !s?.enabled ? <Tag>Switched off</Tag> : ai || app ? <Tag tone="good">Ready</Tag> : <Tag tone="warn">Waiting for AI</Tag>}</div>
                 <p>{a.about}</p>
                 <dl><div><dt>Autonomy</dt><dd>Drafts only, you approve</dd></div><div><dt>Reports to</dt><dd>{a.id === 'jarvis' ? 'You' : agentName('jarvis')}</dd></div><div><dt>Runs</dt><dd>{schedule}{claudeOn && s?.ai === 'claude' && ', on Claude'}</dd></div>
                   {a.data.length > 0 && <div><dt>Data</dt><dd>{a.data.map((d) => sourceById(d)?.name).join(', ')}</dd></div>}

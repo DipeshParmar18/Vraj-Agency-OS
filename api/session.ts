@@ -4,6 +4,7 @@ import { checkPassword, MIN_PASSWORD, sendLink, setPassword } from '../server/ac
 import { aiReady } from '../server/ai.js';
 import { HttpError, hasEnv, REQUIRED } from '../server/env.js';
 import { adminDb, handle, json, must } from '../server/http.js';
+import { connectedApps } from '../server/app-links.js';
 import { endSession, forgetPassword, hasSession, keepPassword, keptPassword, startSession, visitor } from '../server/session.js';
 
 const WINDOW_MS = 15 * 60_000;
@@ -24,7 +25,8 @@ export const GET = handle(async (request) => {
   const missing = REQUIRED.filter((k) => !hasEnv(k));
   const signedIn = !missing.length && await hasSession(request, adminDb());
   const owner = signedIn ? (await adminDb().from('owner').select('email').maybeSingle()).data : null;
-  return json({ signed_in: signedIn, missing, ai: aiReady(), ...(owner && { email: owner.email }) });
+  const app = signedIn && (await connectedApps(adminDb())).length > 0;
+  return json({ signed_in: signedIn, missing, ai: aiReady(), app, ...(owner && { email: owner.email }) });
 });
 
 /** Each try is recorded before it is counted, so many tries at once cannot slip through. */
@@ -52,6 +54,7 @@ export const POST = handle(async (request) => {
   else {
     if (!(await setPassword(db, b.token, (owner) => b.password ?? keptPassword(request, owner)))) return json({ signed_in: false });
     must(await db.from('sign_ins').delete().gte('expires_at', '-infinity').select('token_hash')); // signs out every device
+    must(await db.from('app_links').delete().gte('created_at', '-infinity').select('id')); // and disconnects every app
   }
   must(await db.from('login_attempts').delete().eq('source', source).select('id'));
   return json({ signed_in: true }, 200, [['Set-Cookie', await startSession(request, db)], ['Set-Cookie', forgetPassword(request)]]);

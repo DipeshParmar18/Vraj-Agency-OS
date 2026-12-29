@@ -8,7 +8,7 @@ function localApi(): Plugin {
     name: 'local-api',
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
-        const name = req.url?.match(/^\/api\/([a-z-]+)(?:\?|$)/)?.[1];
+        const name = /^\/(mcp|oauth\/|\.well-known\/oauth-)/.test(req.url ?? '') ? 'connect' : req.url?.match(/^\/api\/([a-z-]+)(?:\?|$)/)?.[1];
         if (!name || !existsSync(`api/${name}.ts`)) return next();
         try {
           const mod = await server.ssrLoadModule(`/api/${name}.ts`);

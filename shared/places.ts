@@ -28,6 +28,7 @@ export const BUSINESS_TYPES: Record<string, string[]> = {
   'Lawyers': ['office=lawyer'],
   'Opticians': ['shop=optician'],
   'Restaurants': ['amenity=restaurant'],
+  'Roofers': ['craft=roofer'],
   'Schools': ['amenity=school', 'amenity=kindergarten'],
   'Travel agents': ['shop=travel_agency', 'office=travel_agent'],
   'Vets': ['amenity=veterinary'],

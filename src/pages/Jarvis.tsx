@@ -1,7 +1,7 @@
 import { ArrowUp, Mic, Plus, Square, Trash2, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
-import { useAi } from '../lib/auth.js';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { useAi, useApp } from '../lib/auth.js';
 import { askJarvis, refresh, store, useTable } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
 import type { Conversation, Message } from '../lib/types.js';
@@ -17,7 +17,7 @@ type Line = Pick<Message, 'role' | 'content'>;
 
 export function Jarvis() {
   const name = useTeam().agentName('jarvis');
-  const ai = useAi();
+  const ai = useAi(), app = useApp();
   const go = useNavigate(), location = useLocation();
   const chats = useTable<Conversation>('conversations', { order: 'created_at', limit: 40 });
   const [chat, setChat] = useState<string | null>(null);
@@ -96,8 +96,8 @@ export function Jarvis() {
         </div>
         <div className="log"><div aria-live="polite">
           {!lines.length && !doing && (
-            <div className="hello stack"><span className="orb" aria-hidden /><h2 style={{ fontSize: 22 }}>{ai ? 'What should the team work on?' : `${name} is off for now`}</h2>
-              {!ai && <p className="muted">No AI is connected yet. You can still use clients, leads, tasks and your connected data.</p>}
+            <div className="hello stack"><span className="orb" aria-hidden /><h2 style={{ fontSize: 22 }}>{ai ? 'What should the team work on?' : app ? `Talk to ${name} in your AI app` : `${name} is off for now`}</h2>
+              {!ai && <p className="muted">{app ? 'This chat needs an AI key. Your AI app can do the same: ask it about your clients, tasks and results there.' : <><Link to="/integrations">Connect an AI app</Link> to talk about your clients, tasks and results there.</>}</p>}
               <div className="row" style={{ justifyContent: 'center', maxWidth: 620 }}>{ai && STARTERS.map((s) => <button key={s} className="btn" style={{ whiteSpace: 'normal' }} onClick={() => send(s)}>{s}</button>)}</div></div>
           )}
           {lines.map((l, i) => l.role === 'user' ? <div key={i} className="msg user">{l.content}</div> : <div key={i} className="msg assistant"><span className="orb sm" aria-hidden /><Markdown text={l.content} /></div>)}

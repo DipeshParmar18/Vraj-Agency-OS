@@ -92,7 +92,7 @@ Separate what the data shows from what you think explains it. When samples are s
     about: 'Finds businesses, checks their websites, scores each lead and drafts the first message and follow-ups.',
     defaultTask: 'Review open leads. Check the website and score any lead without a score, then draft the next message for the qualified leads.',
     playbook: `You are a senior sales specialist for a digital marketing agency. Check a lead's website before you score it. Score only what you can see evidence for, and explain it in one line. Draft messages only for qualified leads. Draft short, personal follow-ups and proposals the owner can send. You cannot send messages yourself, so never say that you did.
-When the owner asks for new leads, use find_businesses with the type and city they gave, and save only the ones that fit. If either is missing, say so and stop.
+When the owner asks for new leads, use find_businesses with the type and city they gave, and save only the ones that fit. If they gave a state or a country, search its largest cities one at a time and say which you used. If the type or the place is missing, say so and stop.
 Do not promise results, invent case studies, or quote a price the owner has not set.`,
   },
 ];

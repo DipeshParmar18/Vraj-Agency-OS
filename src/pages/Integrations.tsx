@@ -6,6 +6,7 @@ import { when } from '../lib/format.js';
 import { useClientNames } from '../lib/hooks.js';
 import { api, refresh, useQuery, useTable } from '../lib/store.js';
 import type { ClientSource, Connection } from '../lib/types.js';
+import { AiApps } from '../ui/AiApps.js';
 import { attempt, Empty, Field, Form, Head, Loading, Modal, Notice, Panel, Tag, toast, sure } from '../ui/bits.js';
 
 const RESULT: Record<string, ['good' | 'bad', string]> = {
@@ -34,6 +35,7 @@ export function Integrations() {
       {setup.error && <Notice tone="bad">{setup.error}</Notice>}
       {missing.length > 0 && <Notice tone="warn">Setup is not finished. To connect Google or Clarity, add these in your hosting settings, then deploy again: {missing.join(', ')}. The README explains how.</Notice>}
       {setup.data?.CRON_SECRET === false && <Notice tone="warn">Data does not refresh by itself yet. Add CRON_SECRET, any long random text, in your hosting settings, then deploy again.</Notice>}
+      <AiApps />
       <Panel title="Google" actions={<button className="btn primary" onClick={connect}><Plus size={16} aria-hidden />Connect Google</button>}>
         {!connections.data ? <Loading /> : !connections.data.length ? <Empty title="No Google account is connected.">One sign-in covers Google Ads, Search Console and GA4.</Empty> : (
           <div className="list">{connections.data.map((c) => <div key={c.id}><div className="grow"><b>{c.label}</b><span className="muted small">Google Ads, Search Console, GA4</span></div>{c.status === 'connected' ? <Tag tone="good">Connected</Tag> : <button className="btn" onClick={connect}>Reconnect</button>}
