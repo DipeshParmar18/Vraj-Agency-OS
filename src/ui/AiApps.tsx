@@ -1,13 +1,13 @@
 import { Bot, Copy, Download, ExternalLink } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
 import { START_WORDS } from '../../shared/apps.js';
 import { claudeLink, setupFile } from '../../shared/setup-file.js';
 import { when } from '../lib/format.js';
-import { isDemo, serverCall, useQuery, refresh } from '../lib/store.js';
+import { serverCall, refresh } from '../lib/store.js';
+import { useLinks } from './WorkingAi.js';
 import { attempt, Loading, Notice, Panel, sure } from './bits.js';
 
-interface Links { address: string; apps: { id: string; name: string; created_at: string; last_used_at: string | null }[] }
-const sample: Links = { address: 'https://your-app.vercel.app/mcp', apps: [] };
 
 const Copyable = ({ text }: { text: string }) => (
   <span className="copyable"><code>{text}</code><button type="button" className="btn" onClick={() => attempt(() => navigator.clipboard.writeText(text), 'Copied')} aria-label={`Copy ${text}`}><Copy size={15} aria-hidden />Copy</button></span>
@@ -44,8 +44,10 @@ const GUIDES: { id: string; name: string; about: string; steps: ReactNode[] }[] 
 
 /** Connects the owner's own AI apps, so the agents work on the plans the owner already has. */
 export function AiApps() {
-  const { data, error } = useQuery<Links>(['app_links'], async () => (isDemo ? sample : serverCall<Links>('connect', 'GET')));
-  const [id, setId] = useState('claude');
+  const { data, error } = useLinks();
+  const [q, setQ] = useSearchParams();
+  const id = GUIDES.find((g) => g.id === q.get('ai'))?.id ?? 'claude';
+  const setId = (ai: string) => setQ({ ai }, { replace: true });
   if (error) return <Notice tone="bad">{error}</Notice>;
   if (!data) return <Loading />;
   const guide = GUIDES.find((g) => g.id === id)!;
@@ -56,7 +58,7 @@ export function AiApps() {
           <button className="btn plain danger" onClick={() => { if (sure(`Disconnect ${a.name}? It can no longer open your agency.`)) void attempt(async () => { await serverCall('connect', 'DELETE', { id: a.id }); refresh('app_links'); }, 'Disconnected'); }}>Disconnect</button></div>
       ))}</div>}
       <div className="pad stack">
-        <p>{data.apps.length ? <>To start work, open your app and type <b>{START_WORDS}</b>. You can connect more than one app.</> : 'Your agents can work through an AI app you already use, on your own plan. No AI key is needed. Pick one:'}</p>
+        <p>{data.apps.length ? 'Connect as many as you like, and switch between them above. Pick one to see its steps:' : 'Your agents can work through an AI app you already use, on your own plan. No AI key is needed. Pick one:'}</p>
         <div><div className="seg" role="group" aria-label="AI app">{GUIDES.map((g) => <button key={g.id} aria-pressed={g.id === id} onClick={() => setId(g.id)}>{g.name}</button>)}</div></div>
         <p className="muted small">{guide.about}</p>
         <ol className="howto">

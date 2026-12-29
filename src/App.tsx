@@ -122,7 +122,7 @@ function Shell() {
             ))}
           </div>
           <div className="foot">
-            {!ai && (app ? <p className="off on"><b>AI team is ready</b>Start work in your AI app.</p> : <Link to="/integrations" className="off"><b>AI team is off</b>Connect Claude, ChatGPT or Gemini.</Link>)}
+            {!ai && (app ? <Link to="/tasks" className="off on"><b>AI team is ready</b>Start work or switch the AI.</Link> : <Link to="/integrations" className="off"><b>AI team is off</b>Connect Claude, ChatGPT or Gemini.</Link>)}
             <div className="me">
               <span className="initials" aria-hidden>{(email[0] ?? 'V').toUpperCase()}</span>
               <div><b>Owner</b><span title={email}>{email || 'Signed in'}</span></div>

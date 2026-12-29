@@ -1,9 +1,6 @@
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { SPECIALISTS } from '../../shared/agents.js';
-import { START_WORDS } from '../../shared/apps.js';
-import { useAi, useApp } from '../lib/auth.js';
 import { useClientNames } from '../lib/hooks.js';
 import { useTable } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
@@ -11,6 +8,7 @@ import type { Task } from '../lib/types.js';
 import { Empty, Head, Loading, Notice } from '../ui/bits.js';
 import { TaskForm } from '../ui/forms.js';
 import { TaskBoard } from '../ui/TaskBoard.js';
+import { WorkingAi } from '../ui/WorkingAi.js';
 import { byUrgency, TaskList } from '../ui/TaskList.js';
 
 export function Tasks() {
@@ -20,14 +18,13 @@ export function Tasks() {
   const [client, setClient] = useState('');
   const [agent, setAgent] = useState('');
   const { agentName } = useTeam();
-  const ai = useAi(), app = useApp();
   const [adding, setAdding] = useState(false);
   const shown = data?.filter((t) => (!client || (client === 'agency' ? !t.client_id : t.client_id === client)) && (!agent || (agent === 'me' ? !t.agent_id : t.agent_id === agent)));
   const list = shown && [...shown.filter((t) => t.status !== 'done').sort(byUrgency), ...shown.filter((t) => t.status === 'done')];
   return (
     <>
       <Head title="Tasks" actions={<button className="btn primary" onClick={() => setAdding(true)}><Plus size={17} aria-hidden />Add task</button>}>Drag a card to the next stage, or press its arrow.</Head>
-      {!ai && <Notice>{app ? <>To start the agents on these tasks, open your AI app and type <b>{START_WORDS}</b>.</> : <>Agents do not start on tasks yet. <Link to="/integrations">Connect an AI app</Link> first.</>}</Notice>}
+      <WorkingAi />
       <div className="row"><div className="seg"><button aria-pressed={view === 'board'} onClick={() => setView('board')}>Board</button><button aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button></div>
         <select aria-label="Client" value={client} onChange={(e) => setClient(e.target.value)}><option value="">All clients</option><option value="agency">Agency</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select aria-label="Assigned to" value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">Everyone</option><option value="me">You</option>{SPECIALISTS.map((a) => <option key={a.id} value={a.id}>{agentName(a.id)}</option>)}</select></div>

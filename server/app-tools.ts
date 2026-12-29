@@ -2,7 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { AGENTS, agentById, type AgentId } from '../shared/agents.js';
+import { appName, type AppId } from '../shared/apps.js';
 import type { Place } from '../shared/places.js';
+import { workingNow } from './app-links.js';
 import { must } from './http.js';
 import { systemPrompt } from './prompts.js';
 import { clientTools, jarvisTools, salesTools, type SearchMemory } from './tools.js';
@@ -62,6 +64,12 @@ async function useTool(db: SupabaseClient, workId: string, name: string, input: 
   return own.run(parsed.data);
 }
 
+/** Why this app may not start work, or null when it is the one that the owner chose. Work that it already started can be finished. */
+async function notChosen(db: SupabaseClient, app: AppId): Promise<string | null> {
+  const working = await workingNow(db);
+  return working === app ? null : `The owner chose ${working ? appName(working) : 'another app'} to do the agents' work, so ${appName(app)} cannot start any now. Tell the owner. They can switch in the agency app, under Tasks, Working AI.`;
+}
+
 async function startWork(db: SupabaseClient, w: { task_id?: string; agent_id?: AgentId; client_id?: string; instruction?: string }): Promise<string> {
   const task = w.task_id ? must(await db.from('tasks').select('*').eq('id', w.task_id).single()) : null;
   const agent = agentById(task ? task.agent_id : w.agent_id ?? '');
@@ -88,8 +96,9 @@ async function finishWork(db: SupabaseClient, workId: string, summary: string, c
   return JSON.stringify({ saved: true, task: run.task_id ? (complete ? 'moved to Review for the owner' : 'still in progress') : null, drafts: 'waiting in Approvals, if any were saved' });
 }
 
-const listTasks = async (db: SupabaseClient) => {
-  const [tasks, clients, team] = await Promise.all([
+const listTasks = async (db: SupabaseClient, app: AppId) => {
+  const [note, tasks, clients, team] = await Promise.all([
+    notChosen(db, app),
     db.from('tasks').select('id, title, details, status, priority, due_date, agent_id, client_id').order('created_at', { ascending: false }).limit(200),
     db.from('clients').select('id, name'), db.from('agent_settings').select('agent_id, name'),
   ]);
@@ -97,11 +106,11 @@ const listTasks = async (db: SupabaseClient) => {
     task_id: id, ...t, client: must(clients).find((c) => c.id === client_id)?.name ?? null, agent_id,
     for: agent_id ? must(team).find((a) => a.agent_id === agent_id)?.name || agentById(agent_id)?.name : 'the owner',
   }));
-  return JSON.stringify({ open: rows.filter((t) => t.status === 'open' || t.status === 'in_progress'), waiting_for_owner: rows.filter((t) => t.status === 'review').slice(0, 20), finished: rows.filter((t) => t.status === 'approved' || t.status === 'done').slice(0, 10) });
+  return JSON.stringify({ ...(note && { note }), open: rows.filter((t) => t.status === 'open' || t.status === 'in_progress'), waiting_for_owner: rows.filter((t) => t.status === 'review').slice(0, 20), finished: rows.filter((t) => t.status === 'approved' || t.status === 'done').slice(0, 10) });
 };
 
 /** The server that the AI app talks to. A new one is made for each request. */
-export function appServer(db: SupabaseClient): McpServer {
+export function appServer(db: SupabaseClient, app: AppId): McpServer {
   const server = new McpServer({ name: 'vraj-agency', title: 'Vraj Agency', version: '1.0.0' }, { instructions: INSTRUCTIONS });
   const add = (name: string, title: string, description: string, inputSchema: z.ZodType, readOnly: boolean, run: (input: any) => Promise<string>) =>
     server.registerTool(name, { title, description, inputSchema: inputSchema as z.ZodObject, annotations: { readOnlyHint: readOnly, destructiveHint: false, openWorldHint: false } }, async (input: any) => {
@@ -110,9 +119,13 @@ export function appServer(db: SupabaseClient): McpServer {
     });
   const titled = (name: string) => name[0].toUpperCase() + name.slice(1).replaceAll('_', ' ');
 
-  add('list_tasks', 'List tasks', 'Start here when the owner asks for their agency tasks. Lists the tasks in the agency app with the agent each one is given to: open, waiting for the owner, and recently finished.', z.object({}), true, () => listTasks(db));
+  add('list_tasks', 'List tasks', 'Start here when the owner asks for their agency tasks. Lists the tasks in the agency app with the agent each one is given to: open, waiting for the owner, and recently finished.', z.object({}), true, () => listTasks(db, app));
   add('start_work', 'Start work', `Starts one piece of work as one specialist, and returns a work_id with the brief and skills to follow. Give a task_id, or an agent_id with an instruction. Start a finished task again only when the owner asks for it. Agents: ${AGENTS.map((a) => `${a.id} (${a.name}, ${a.service})`).join('; ')}.`,
-    z.object({ task_id: uuid.optional(), agent_id: z.enum(AGENTS.map((a) => a.id) as [AgentId, ...AgentId[]]).optional(), client_id: uuid.optional().describe('Needed without a task_id, for every agent except jarvis and sales'), instruction: z.string().max(4000).optional() }), false, (w) => startWork(db, w));
+    z.object({ task_id: uuid.optional(), agent_id: z.enum(AGENTS.map((a) => a.id) as [AgentId, ...AgentId[]]).optional(), client_id: uuid.optional().describe('Needed without a task_id, for every agent except jarvis and sales'), instruction: z.string().max(4000).optional() }), false, async (w) => {
+      const no = await notChosen(db, app);
+      if (no) throw new Error(no);
+      return startWork(db, w);
+    });
 
   const nobody = { db, agentId: 'jarvis', client: null };
   // The empty function only makes Jarvis's adding tools available. Nothing here can start a paid run.

@@ -1,6 +1,6 @@
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { allow, AllowRequest, connectedApps, hasAppKey, mcpUrl, OAuthError, register, resourceInfo, serverInfo, token } from '../server/app-links.js';
+import { allow, AllowRequest, appOfKey, connectedApps, mcpUrl, OAuthError, register, resourceInfo, serverInfo, token, workingNow } from '../server/app-links.js';
 import { appServer } from '../server/app-tools.js';
 import { appUrl, HttpError } from '../server/env.js';
 import { adminDb, handle, json, must, requireOwner } from '../server/http.js';
@@ -21,8 +21,9 @@ function partOf(request: Request): Part {
 
 async function mcp(request: Request): Promise<Response> {
   const db = adminDb();
-  if (!(await hasAppKey(request, db))) return Response.json({ error: 'invalid_token' }, { status: 401, headers: { 'Cache-Control': 'no-store', 'WWW-Authenticate': `Bearer resource_metadata="${appUrl()}/.well-known/oauth-protected-resource/mcp"` } });
-  return createMcpHandler(() => appServer(db), { responseMode: 'json', onerror: (e) => console.error('mcp', e.message) }).fetch(request);
+  const app = await appOfKey(request, db);
+  if (!app) return Response.json({ error: 'invalid_token' }, { status: 401, headers: { 'Cache-Control': 'no-store', 'WWW-Authenticate': `Bearer resource_metadata="${appUrl()}/.well-known/oauth-protected-resource/mcp"` } });
+  return createMcpHandler(() => appServer(db, app), { responseMode: 'json', onerror: (e) => console.error('mcp', e.message) }).fetch(request);
 }
 
 async function oauth(run: () => unknown, status = 200): Promise<Response> {
@@ -35,7 +36,10 @@ export const GET = handle(async (request) => {
     case 'mcp': return mcp(request);
     case 'resource': return json(resourceInfo());
     case 'server': return json(serverInfo());
-    case 'apps': return json({ address: mcpUrl(), apps: await connectedApps(await requireOwner(request)) });
+    case 'apps': {
+      const db = await requireOwner(request), apps = await connectedApps(db);
+      return json({ address: mcpUrl(), apps, working: await workingNow(db, apps) });
+    }
     default: throw new HttpError(405, 'Not allowed.');
   }
 });

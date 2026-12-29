@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createHash, createHmac } from 'node:crypto';
 import { z } from 'zod';
-import { appFor, sameReturn } from '../shared/apps.js';
+import { appFor, sameReturn, workingApp, type AppId } from '../shared/apps.js';
 import { derive, randomToken, safeEqual, sha256 } from './crypto.js';
 import { appUrl, HttpError } from './env.js';
 import { must } from './http.js';
@@ -78,14 +78,21 @@ export async function token(db: SupabaseClient, f: URLSearchParams) {
   return { access_token: access, token_type: 'Bearer', expires_in: ACCESS / 1000, refresh_token: refresh };
 }
 
-/** True when the request carries a working key of an app that the owner allowed. */
-export async function hasAppKey(request: Request, db: SupabaseClient): Promise<boolean> {
+/** The app that the owner allowed, when the request carries its working key. */
+export async function appOfKey(request: Request, db: SupabaseClient): Promise<AppId | null> {
   const key = request.headers.get('authorization')?.match(/^Bearer ([\w-]{43})$/i)?.[1];
-  if (!key) return false;
-  return must(await db.from('app_links').update({ last_used_at: nowIso() }).eq('access_hash', sha256(key)).gt('access_until', nowIso()).select('id')).length > 0;
+  if (!key) return null;
+  const [row] = must(await db.from('app_links').update({ last_used_at: nowIso() }).eq('access_hash', sha256(key)).gt('access_until', nowIso()).select('redirect_uri'));
+  return (row && appFor(row.redirect_uri)?.id) ?? null;
 }
 
 /** The apps that are connected now. Never includes a key. */
 export async function connectedApps(db: SupabaseClient) {
-  return must(await db.from('app_links').select('id, name, created_at, last_used_at').gt('refresh_until', nowIso()).order('created_at', { ascending: false }).limit(20));
+  const rows = must(await db.from('app_links').select('id, name, redirect_uri, created_at, last_used_at').gt('refresh_until', nowIso()).order('created_at', { ascending: false }).limit(20));
+  return rows.flatMap(({ redirect_uri, ...row }) => { const app = appFor(redirect_uri)?.id; return app ? [{ ...row, app }] : []; });
+}
+
+/** The connected app that does the agents' work now. */
+export async function workingNow(db: SupabaseClient, apps?: { app: AppId }[]): Promise<AppId | null> {
+  return workingApp(apps ?? await connectedApps(db), must(await db.from('settings').select('working_app').single()).working_app);
 }
