@@ -96,7 +96,7 @@ In the app, open **Integrations, Connect your AI**, pick one and follow its step
 
 **One setup.** On Windows, **Download setup for Windows** in Integrations gives a small file that adds the address to the ChatGPT app (`~/.codex/config.toml`) and Antigravity (`~/.gemini/config/mcp_config.json`), and opens Claude's form already filled in. It is written by `shared/setup-file.ts`. It downloads nothing, holds no key, and keeps a copy of any settings file it changes. You still press **Allow** once in each app.
 
-**Run.** Each task that is given to an agent has a **Run** button, on the board and in the list. It starts that agent here in the app, on the Gemini key. While it works, the task shows each step.
+**Run.** Each task that is given to an agent has a **Run** button, on the board and in the list. It starts that agent here in the app, on the Gemini key. While it works, the task shows each step. Without a key, **Run** asks for it once and then starts. Work done here never needs permission in Claude or another app. Connecting Gemini also makes it the **Working AI**; you can switch back.
 
 **Senior check.** Before a task moves to **Review**, a second AI call scores the work from 1 to 10. Below 7, the agent improves its drafts, at most twice. You see the last score and its reason. If the check cannot run, you get the work without a score. It applies to work done inside this app, and uses a few more of the day's requests.
 

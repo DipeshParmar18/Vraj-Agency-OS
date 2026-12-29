@@ -705,7 +705,9 @@ describe('agents', () => {
     expect((await sources({ action: 'gemini_key', key: 'x'.repeat(39) })).body.error).toContain('did not accept');
     expect([await ai(), (await agents({ start_tasks: true })).status]).toEqual([false, 409]);
 
+    await as(pg, server, "update settings set working_app = 'claude'");
     expect((await sources({ action: 'gemini_key', key: PASTED })).status).toBe(200);
+    expect((await as(pg, server, 'select working_app from settings'))[0].working_app).toBe('gemini'); // work no longer goes to Claude
     expect(await ai()).toBe(true);
     const everything = JSON.stringify([await as(pg, server, 'select * from ai_keys'), await as(pg, server, 'select * from audit_log')]);
     expect(everything).not.toContain(PASTED);

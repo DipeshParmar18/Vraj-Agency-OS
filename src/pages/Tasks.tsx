@@ -24,7 +24,7 @@ export function Tasks() {
   return (
     <>
       <Head title="Tasks" actions={<button className="btn primary" onClick={() => setAdding(true)}><Plus size={17} aria-hidden />Add task</button>}>Drag a card to the next stage, or press its arrow.</Head>
-      <WorkingAi />
+      <WorkingAi connect />
       <div className="row"><div className="seg"><button aria-pressed={view === 'board'} onClick={() => setView('board')}>Board</button><button aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button></div>
         <select aria-label="Client" value={client} onChange={(e) => setClient(e.target.value)}><option value="">All clients</option><option value="agency">Agency</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select aria-label="Assigned to" value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">Everyone</option><option value="me">You</option>{SPECIALISTS.map((a) => <option key={a.id} value={a.id}>{agentName(a.id)}</option>)}</select></div>
