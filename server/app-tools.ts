@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { AGENTS, agentById, type AgentId } from '../shared/agents.js';
 import { appName, type AppId } from '../shared/apps.js';
+import { claudeBusy } from '../shared/tasks.js';
 import type { Place } from '../shared/places.js';
 import { workingNow } from './app-links.js';
 import { must } from './http.js';
@@ -82,6 +83,8 @@ async function startWork(db: SupabaseClient, w: { task_id?: string; agent_id?: A
   if (!setting.enabled) throw new Error(`${name} is switched off. The owner can turn it on in the app, under Agents.`);
   const instruction = [task && taskText(task), w.instruction].filter(Boolean).join('\n') || agent.defaultTask;
   const brief = await systemPrompt(db, agent, 'job');
+  // The app may have started more than one Claude run. Only the first to come takes the task.
+  if (task && claudeBusy(task) && !must(await db.from('tasks').update({ claude_taken: true }).eq('id', task.id).eq('claude_taken', false).select('id')).length) throw new Error('Another run is already doing this task. Skip it.');
   const run = must(await db.from('app_runs').insert({ agent_id: agent.id, client_id, task_id: task?.id ?? null, instruction }).select('id').single());
   if (task) must(await db.from('tasks').update({ status: 'in_progress' }).eq('id', task.id).select('id'));
   return `work_id: ${run.id}${client_id ? `\nclient_id: ${client_id}` : ''}\nToday is ${new Date().toISOString().slice(0, 10)}.\n\nThe task: ${instruction}\n\nHow ${name} works:\n\n${brief}\n\nIn this app, pass the work_id to each tool that asks for it. ${agent.id === 'jarvis' ? 'Put the whole briefing in the summary of finish_work.' : 'Where the brief asks for a final reply, put it in the summary of finish_work.'}`;
@@ -92,6 +95,7 @@ async function finishWork(db: SupabaseClient, workId: string, summary: string, c
   const [run] = must(await db.from('app_runs').update({ finished_at: now }).eq('id', workId).is('finished_at', null).select('*')) as (Run & { created_at: string })[];
   if (!run) throw new Error('This work_id is not open. It may be finished already.');
   must(await db.from('agent_jobs').insert({ agent_id: run.agent_id, client_id: run.client_id, instruction: run.instruction, status: 'done', result: summary, started_at: run.created_at, finished_at: now }).select('id'));
+  if (run.task_id) must(await db.from('tasks').update({ claude_asked_at: null, claude_taken: false }).eq('id', run.task_id).select('id'));
   // The owner may have moved the task in the meantime. That choice stays.
   if (run.task_id && complete) must(await db.from('tasks').update({ status: 'review' }).eq('id', run.task_id).eq('status', 'in_progress').select('id'));
   return JSON.stringify({ saved: true, task: run.task_id ? (complete ? 'moved to Review for the owner' : 'still in progress') : null, drafts: 'waiting in Approvals, if any were saved' });
@@ -100,14 +104,15 @@ async function finishWork(db: SupabaseClient, workId: string, summary: string, c
 const listTasks = async (db: SupabaseClient, app: AppId) => {
   const [note, tasks, clients, team] = await Promise.all([
     notChosen(db, app),
-    db.from('tasks').select('id, title, details, status, priority, due_date, agent_id, client_id').order('created_at', { ascending: false }).limit(200),
+    db.from('tasks').select('id, title, details, status, priority, due_date, agent_id, client_id, claude_asked_at, claude_taken').order('created_at', { ascending: false }).limit(200),
     db.from('clients').select('id, name'), db.from('agent_settings').select('agent_id, name'),
   ]);
-  const rows = must(tasks).map(({ agent_id, client_id, id, ...t }) => ({
+  const start_now = must(tasks).filter((t) => claudeBusy(t) && !t.claude_taken).sort((a, b) => a.claude_asked_at.localeCompare(b.claude_asked_at)).map((t) => ({ task_id: t.id, title: t.title }));
+  const rows = must(tasks).map(({ agent_id, client_id, id, claude_asked_at: _, claude_taken: __, ...t }) => ({
     task_id: id, ...t, client: must(clients).find((c) => c.id === client_id)?.name ?? null, agent_id,
     for: agent_id ? must(team).find((a) => a.agent_id === agent_id)?.name || agentById(agent_id)?.name : 'the owner',
   }));
-  return JSON.stringify({ ...(note && { note }), open: rows.filter((t) => t.status === 'open' || t.status === 'in_progress'), waiting_for_owner: rows.filter((t) => t.status === 'review').slice(0, 20), finished: rows.filter((t) => t.status === 'approved' || t.status === 'done').slice(0, 10) });
+  return JSON.stringify({ ...(note && { note }), ...(app === 'claude' && { start_now }), open: rows.filter((t) => t.status === 'open' || t.status === 'in_progress'), waiting_for_owner: rows.filter((t) => t.status === 'review').slice(0, 20), finished: rows.filter((t) => t.status === 'approved' || t.status === 'done').slice(0, 10) });
 };
 
 /** The server that the AI app talks to. A new one is made for each request. */
@@ -120,7 +125,7 @@ export function appServer(db: SupabaseClient, app: AppId): McpServer {
     });
   const titled = (name: string) => name[0].toUpperCase() + name.slice(1).replaceAll('_', ' ');
 
-  add('list_tasks', 'List tasks', 'Start here when the owner asks for their agency tasks. Lists the tasks in the agency app with the agent each one is given to: open, waiting for the owner, and recently finished.', z.object({}), true, () => listTasks(db, app));
+  add('list_tasks', 'List tasks', 'Start here when the owner asks for their agency tasks. Lists the tasks in the agency app with the agent each one is given to: open, waiting for the owner, and recently finished. start_now lists the tasks that the owner just assigned in the app and that no run has taken yet.', z.object({}), true, () => listTasks(db, app));
   add('start_work', 'Start work', `Starts one piece of work as one specialist, and returns a work_id with the brief and skills to follow. Give a task_id, or an agent_id with an instruction. Start a finished task again only when the owner asks for it. Agents: ${AGENTS.map((a) => `${a.id} (${a.name}, ${a.service})`).join('; ')}.`,
     z.object({ task_id: uuid.optional(), agent_id: z.enum(AGENTS.map((a) => a.id) as [AgentId, ...AgentId[]]).optional(), client_id: uuid.optional().describe('Needed without a task_id, for every agent except jarvis and sales'), instruction: z.string().max(4000).optional() }), false, async (w) => {
       const no = await notChosen(db, app);

@@ -4,6 +4,7 @@ import { checkPassword, MIN_PASSWORD, sendLink, setPassword } from '../server/ac
 import { aiReady } from '../server/ai.js';
 import { HttpError, hasEnv, REQUIRED } from '../server/env.js';
 import { adminDb, handle, json, must } from '../server/http.js';
+import { claudeStarts } from '../server/claude-run.js';
 import { connectedApps } from '../server/app-links.js';
 import { endSession, forgetPassword, hasSession, keepPassword, keptPassword, startSession, visitor } from '../server/session.js';
 
@@ -26,7 +27,9 @@ export const GET = handle(async (request) => {
   const signedIn = !missing.length && await hasSession(request, adminDb());
   const owner = signedIn ? (await adminDb().from('owner').select('email').maybeSingle()).data : null;
   const app = signedIn && (await connectedApps(adminDb())).length > 0;
-  return json({ signed_in: signedIn, missing, ai: signedIn && await aiReady(adminDb()), app, ...(owner && { email: owner.email }) });
+  const ai = signedIn && await aiReady(adminDb());
+  // starts: a task that is given to an agent can start at once, here or in Claude.
+  return json({ signed_in: signedIn, missing, ai, starts: ai || (app && await claudeStarts(adminDb())), app, ...(owner && { email: owner.email }) });
 });
 
 /** Each try is recorded before it is counted, so many tries at once cannot slip through. */

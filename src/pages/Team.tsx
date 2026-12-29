@@ -3,7 +3,7 @@ import { useState, type ChangeEvent } from 'react';
 import { Link } from 'react-router';
 import { AGENTS, SPECIALISTS, TEAMS, type Agent } from '../../shared/agents.js';
 import { sourceById } from '../../shared/metrics.js';
-import { useAi, useApp } from '../lib/auth.js';
+import { useAi, useApp, useStarts } from '../lib/auth.js';
 import { plural, when } from '../lib/format.js';
 import { useClientNames } from '../lib/hooks.js';
 import { MAX_SKILL, readPicture, readSkills } from '../lib/skills.js';
@@ -26,7 +26,7 @@ export function Team() {
   const used = useQuery(['agent_jobs'], () => store.rpc('ai_requests_today') as Promise<number>);
   const { nameOf } = useClientNames();
   const { agentName } = useTeam();
-  const ai = useAi(), app = useApp();
+  const ai = useAi(), app = useApp(), starts = useStarts();
   const cards = useScorecards();
   const [task, setTask] = useState<string | null>(null);
   const [run, setRun] = useState<string | null>(null);
@@ -42,7 +42,7 @@ export function Team() {
       <Head title="Agents" actions={ai && used.data != null && <div style={{ width: 280 }} className="stack"><div className="row between small"><span className="muted">Free AI requests today</span><b className="num">{spent} of {limit}</b></div><div className="bar"><i className={spent >= limit ? 'bad' : spent > limit * 0.8 ? 'warn' : 'good'} style={{ width: `${limit ? Math.min(100, (spent / limit) * 100) : 100}%` }} /></div></div>}>
         {agentName('jarvis')} runs the team. Each agent has one job, and nothing goes live without you.
       </Head>
-      {!ai && <Notice><><Link to="/integrations?ai=gemini">Connect Gemini for free</Link>, once, and your agents start here with one press.{app && ' Until then, they work only when you ask in your AI app, which asks for your permission.'}</></Notice>}
+      {!starts && <Notice><>{app ? <><Link to="/tasks">Let your agents start by themselves</Link>. It is one setup, once. Until then, they work only when you ask in your AI app.</> : <><Link to="/integrations?ai=gemini">Connect Gemini for free</Link>, once, and your agents start when you assign a task.</>}</></Notice>}
       {TEAMS.map((t) => (
         <section key={t.id} className="stack" aria-label={t.name}>
           <div className="teamhead"><h2>{t.name}</h2><span className="muted small">{t.about}</span></div>

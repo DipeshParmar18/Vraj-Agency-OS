@@ -5,6 +5,7 @@ import { START_WORDS } from '../../shared/apps.js';
 import { claudeLink, setupFile } from '../../shared/setup-file.js';
 import { when } from '../lib/format.js';
 import { api, serverCall, refresh } from '../lib/store.js';
+import { ClaudeStart } from './ClaudeStart.js';
 import { KeyForm } from './KeyForm.js';
 import { useLinks, type Links } from './WorkingAi.js';
 import { attempt, Field, Form, Loading, Notice, Panel, sure } from './bits.js';
@@ -112,6 +113,9 @@ export function AiApps() {
             : <li><span>Copy this address.</span><Copyable text={data.address} /></li>}
           {guide.steps.map((s, i) => <li key={`${id}${i}`}><span>{s}</span></li>)}
         </ol>
+        {id === 'claude' && data.apps.some((a) => a.app === 'claude') && (data.claude_starts
+          ? <div className="stack"><Notice tone="good">Claude starts by itself when you assign a task to an agent.</Notice><div><button type="button" className="btn plain danger" onClick={() => { if (sure('Turn this off? Claude then works only when you ask in Claude.')) void attempt(async () => { await api('sources', { action: 'remove_claude_run' }); location.reload(); }); }}>Turn off automatic start</button></div></div>
+          : <div className="stack"><p><b>Let Claude start by itself.</b> Then you only assign a task here.</p><ClaudeStart /></div>)}
         <div className="stack">
           <p><b>One setup for Claude, ChatGPT and Antigravity.</b> On a Windows computer, this file adds your agency to the ChatGPT and Antigravity apps it finds, and opens the Claude form. You still press <b>Allow</b> once in each app.</p>
           <div><button type="button" className="btn" onClick={() => download(data.address)}><Download size={15} aria-hidden />Download setup for Windows</button></div>

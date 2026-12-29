@@ -24,6 +24,8 @@ export const sameReturn = (a: string, b: string) => {
   return plain(a) === plain(b);
 };
 
+/** The name of the owner's scheduled task in Claude. The README has its text. */
+export const CLAUDE_TASK = 'Agency tasks from the app';
 /** What the owner types in the app to start work. */
 export const START_WORDS = 'Do my open agency tasks';
 /** Opens the computer app with the start words typed in, not sent. Antigravity has no such link, and Gemini needs none. */

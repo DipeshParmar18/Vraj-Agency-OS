@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AGENTS, SERVICES, SPECIALISTS } from '../../shared/agents.js';
+import { useStarts } from '../lib/auth.js';
 import { useClientNames } from '../lib/hooks.js';
 import { api, refresh, store } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
@@ -10,6 +11,13 @@ import { Field, Form, Modal, toast } from './bits.js';
 
 const site = (s: string) => (s && !/^https?:\/\//i.test(s) ? `https://${s}` : s);
 const amount = (s: string) => Math.max(0, Number(s) || 0);
+
+/** Starts a task that was just given to an agent. The task is saved already, so a problem is only told. */
+export async function startAssigned(id: string, name: string) {
+  try { await api('agents', { task_id: id }); toast(`${name} is starting on it. The task moves to Review when it is done.`); }
+  catch (e) { toast(`Task saved, but ${name} could not start. ${e instanceof Error ? e.message : ''}`); }
+  refresh('tasks', 'agent_jobs');
+}
 
 /** Fills a new project with its first tasks, each given to the right agent. */
 export async function addStarterTasks(c: Client) {
@@ -49,18 +57,22 @@ export function ClientForm({ client, onClose, onSaved }: { client?: Client; onCl
 export function TaskForm({ task, clientId, agentId, onClose }: { task?: Task; clientId?: string; agentId?: string; onClose: () => void }) {
   const { clients } = useClientNames();
   const { agentName } = useTeam();
+  const starts = useStarts();
   return (
     <Modal title={task ? 'Edit task' : 'Add task'} onClose={onClose}>
       <Form submit={task ? 'Save changes' : 'Add task'} onSubmit={async (d) => {
         const row = { title: d.title, details: d.details, client_id: d.client_id || null, agent_id: d.agent_id || null, status: d.status, priority: d.priority, due_date: d.due_date || null };
-        if (task) await store.update('tasks', { id: task.id }, row); else await store.insert('tasks', row);
-        refresh('tasks'); toast(task ? 'Task saved' : 'Task added'); onClose();
+        const id = task ? task.id : (await store.insert('tasks', row) as Task).id;
+        if (task) await store.update('tasks', { id }, row);
+        refresh('tasks'); onClose();
+        if (starts && row.agent_id && row.status === 'open' && row.agent_id !== task?.agent_id) await startAssigned(id, agentName(row.agent_id));
+        else toast(task ? 'Task saved' : 'Task added');
       }} extra={task && <button type="button" className="btn plain danger" onClick={async () => { await store.remove('tasks', task.id); refresh('tasks'); toast('Task deleted'); onClose(); }}>Delete</button>}>
         <Field label="Task"><input name="title" required maxLength={300} defaultValue={task?.title} /></Field>
         <Field label="Details"><textarea name="details" defaultValue={task?.details} /></Field>
         <div className="two">
           <Field label="Client"><select name="client_id" key={clients.length} defaultValue={task?.client_id ?? clientId ?? ''}><option value="">Agency</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-          <Field label="Assigned to"><select name="agent_id" defaultValue={task?.agent_id ?? agentId ?? ''}><option value="">You</option>{SPECIALISTS.map((a) => <option key={a.id} value={a.id}>{agentName(a.id)}, {a.service}</option>)}</select></Field>
+          <Field label="Assigned to" hint={starts ? 'An agent starts on the task as soon as you save it.' : undefined}><select name="agent_id" defaultValue={task?.agent_id ?? agentId ?? ''}><option value="">You</option>{SPECIALISTS.map((a) => <option key={a.id} value={a.id}>{agentName(a.id)}, {a.service}</option>)}</select></Field>
           <Field label="Priority"><select name="priority" defaultValue={task?.priority ?? 'medium'}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></Field>
           <Field label="Stage"><select name="status" defaultValue={task?.status ?? 'open'}>{TASK_STAGES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
           <Field label="Due date"><input name="due_date" type="date" defaultValue={task?.due_date ?? ''} /></Field>

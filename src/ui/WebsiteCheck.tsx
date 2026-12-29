@@ -2,11 +2,13 @@ import { Globe, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { AgentId } from '../../shared/agents.js';
 import { agentsFor, FIX_TITLE, fixTask, PROBLEMS, type WebsiteReport } from '../../shared/website.js';
+import { useStarts } from '../lib/auth.js';
 import { plural, when } from '../lib/format.js';
 import { api, refresh, store, useTable } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
 import type { Client, Task, WebsiteCheck as Saved } from '../lib/types.js';
-import { AgentIcon, attempt, Empty, Loading, Notice, Panel, Tag } from './bits.js';
+import { AgentIcon, attempt, Empty, Loading, Notice, Panel, Tag, toast } from './bits.js';
+import { startAssigned } from './forms.js';
 
 /** A free check of a client's whole website, with one button that hands the fixes to the right agent. */
 export function WebsiteCheck({ client }: { client: Client }) {
@@ -35,12 +37,17 @@ export function WebsiteCheck({ client }: { client: Client }) {
 
 function Fixes({ client, report, agent }: { client: Client; report: WebsiteReport; agent: AgentId }) {
   const { agentName } = useTeam();
+  const starts = useStarts();
   const tasks = useTable<Task>('tasks', { eq: { client_id: client.id }, order: 'created_at' });
   const [busy, setBusy] = useState(false);
   const made = tasks.data?.some((t) => t.title === FIX_TITLE && t.agent_id === agent && t.status !== 'done');
   const give = async () => {
     setBusy(true);
-    await attempt(async () => { await store.insert('tasks', { ...fixTask(report, agent), client_id: client.id }); refresh('tasks'); }, `Task added for ${agentName(agent)}. Find it in Tasks.`);
+    await attempt(async () => {
+      const { id } = await store.insert('tasks', { ...fixTask(report, agent), client_id: client.id }) as { id: string };
+      refresh('tasks');
+      if (starts) await startAssigned(id, agentName(agent)); else toast(`Task added for ${agentName(agent)}. Find it in Tasks.`);
+    });
     setBusy(false);
   };
   return (

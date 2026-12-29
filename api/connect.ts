@@ -1,6 +1,7 @@
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { allow, AllowRequest, appOfKey, connectedApps, mcpUrl, OAuthError, register, resourceInfo, serverInfo, token, workingNow } from '../server/app-links.js';
+import { claudeStarts } from '../server/claude-run.js';
 import { appServer } from '../server/app-tools.js';
 import { appUrl, hasEnv, HttpError } from '../server/env.js';
 import { geminiSince } from '../server/ai.js';
@@ -40,8 +41,8 @@ export const GET = handle(async (request) => {
     case 'server': return json(serverInfo());
     case 'apps': {
       const db = await requireOwner(request);
-      const [apps, working, since, groq] = await Promise.all([connectedApps(db), workingNow(db), geminiSince(db), groqConnected(db)]);
-      return json({ address: mcpUrl(), apps, working, gemini: since ? (hasEnv('GEMINI_API_KEY') ? 'hosting' : 'saved') : null, groq });
+      const [apps, working, since, groq, claude_starts] = await Promise.all([connectedApps(db), workingNow(db), geminiSince(db), groqConnected(db), claudeStarts(db)]);
+      return json({ address: mcpUrl(), apps, working, gemini: since ? (hasEnv('GEMINI_API_KEY') ? 'hosting' : 'saved') : null, groq, claude_starts });
     }
     default: throw new HttpError(405, 'Not allowed.');
   }
