@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { claudeStarts, startInClaude } from '../server/claude-run.js';
 import { workingNow } from '../server/app-links.js';
 import { HttpError } from '../server/env.js';
 import { handle, json, must, requireOwner } from '../server/http.js';
-import { enqueue, kickWorker, runTask, startTasks } from '../server/worker.js';
+import { enqueue, kickWorker, runTask, startTasks, waitingTasks } from '../server/worker.js';
 
 const Body = z.union([
   z.object({ start_tasks: z.literal(true) }),
@@ -16,8 +17,20 @@ export const POST = handle(async (request) => {
   const db = await requireOwner(request);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw new HttpError(400, 'Some details are missing or too long.');
+  if ('start_tasks' in parsed.data || 'task_id' in parsed.data) {
+    if (await claudeStarts(db)) {
+      if ('task_id' in parsed.data) {
+        const [no] = await startInClaude(db, [parsed.data.task_id]);
+        if (no) throw new HttpError(409, no.reason);
+        return json({ started: 1 });
+      }
+      const tasks = await waitingTasks(db);
+      const skipped = await startInClaude(db, tasks.map((t) => t.id));
+      return json({ started: tasks.length - skipped.length, skipped: skipped.map((s) => ({ title: tasks.find((t) => t.id === s.id)!.title, reason: s.reason })) });
+    }
+  }
   if ('start_tasks' in parsed.data) {
-    if (await workingNow(db) !== 'gemini') throw new HttpError(409, 'Choose Gemini as the working AI first.');
+    if (await workingNow(db) !== 'gemini') throw new HttpError(409, 'Turn on automatic start for Claude, or choose Gemini as the working AI.');
     const result = await startTasks(db);
     if (result.started) await kickWorker();
     return json(result);

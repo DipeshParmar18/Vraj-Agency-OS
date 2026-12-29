@@ -12,6 +12,11 @@ export const TASK_STAGES: { id: TaskStage; name: string; hint: string }[] = [
 export const stageName = (id: string) => TASK_STAGES.find((s) => s.id === id)?.name ?? id;
 export const nextStage = (id: TaskStage) => TASK_STAGES[TASK_STAGES.findIndex((s) => s.id === id) + 1];
 
+/** After this long without a result, a task that was handed to Claude can be started again. */
+export const CLAUDE_BUSY_MS = 60 * 60_000;
+export const claudeBusy = (t: { status: string; claude_asked_at?: string | null }) =>
+  t.status === 'in_progress' && Boolean(t.claude_asked_at) && Date.now() - Date.parse(t.claude_asked_at!) < CLAUDE_BUSY_MS;
+
 /** The first tasks of a new project: [title, days until due, priority]. */
 type Starter = [string, number, 'high' | 'medium' | 'low'];
 const FIRST: Starter[] = [['Write the client brief: goals, customers, tone and limits', 1, 'high'], ['Connect the client\'s accounts and data', 3, 'high']];

@@ -368,7 +368,7 @@ describe('access to the server', () => {
     expect(await open((await signIn('me@x.com', 'another long password')).cookie)).toBe(true);
     expect((await (await import('../api/google-start.js')).POST(post({}, (await signIn('me@x.com', 'another long password')).cookie.split(';')[0]))).status).toBe(503);
     vi.stubEnv('SUPABASE_SECRET_KEY', '');
-    expect(await (await GET(new Request('https://app.test/'))).json()).toEqual({ signed_in: false, missing: ['SUPABASE_SECRET_KEY'], ai: false, app: false });
+    expect(await (await GET(new Request('https://app.test/'))).json()).toEqual({ signed_in: false, missing: ['SUPABASE_SECRET_KEY'], ai: false, starts: false, app: false });
     vi.unstubAllEnvs();
     signedIn = await newCookie();
   });

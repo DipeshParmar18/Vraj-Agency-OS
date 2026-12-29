@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { removeKey, saveGeminiKey } from '../server/ai.js';
+import { FIRE_URL, saveClaudeRun } from '../server/claude-run.js';
 import { encrypt, storageKey } from '../server/crypto.js';
 import { hasEnv, HttpError } from '../server/env.js';
 import { accessToken, listAccounts, readSecret } from '../server/google.js';
@@ -21,13 +22,18 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('remove_gemini_key') }),
   z.object({ action: z.literal('groq_key'), key: z.string().trim().regex(/^gsk_\w{20,300}$/, 'That does not look like a Groq key. It starts with gsk_. Copy the whole key, and paste it again.') }),
   z.object({ action: z.literal('remove_groq_key') }),
+  z.object({ action: z.literal('claude_run'), url: z.string().trim().regex(FIRE_URL, 'That is not the Fire URL. It starts with https://api.anthropic.com and ends with /fire.'), token: z.string().trim().regex(/^sk-ant-[\w-]{20,400}$/, 'That does not look like the token. It starts with sk-ant-. Copy the whole token, and paste it again.') }),
+  z.object({ action: z.literal('remove_claude_run') }),
 ]);
+
+/** The messages above that help with a pasted value. */
+const OWN_WORDS = /^That (does not look like|is not the Fire)/;
 
 /** Everything about integrations. Tokens go in and never come back out. */
 export const POST = handle(async (request) => {
   const db = await requireOwner(request);
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.path[0] === 'key' ? parsed.error.issues[0].message : 'Some details are missing or not valid.');
+  if (!parsed.success) throw new HttpError(400, OWN_WORDS.test(parsed.error.issues[0]?.message ?? '') ? parsed.error.issues[0].message : 'Some details are missing or not valid.');
   const b = parsed.data;
   const sync = async (sourceId: string) => syncSource(db, must(await db.from('client_sources').select('*').eq('id', sourceId).single()) as SourceRow);
 
@@ -39,6 +45,8 @@ export const POST = handle(async (request) => {
       must(await db.from('settings').update({ working_app: 'gemini' }).eq('id', true).select('id')); return json({ ok: true });
     case 'remove_gemini_key': await removeKey(db, 'gemini'); return json({ ok: true });
     case 'groq_key': await saveGroqKey(db, b.key); return json({ ok: true });
+    case 'claude_run': await saveClaudeRun(db, { url: b.url, token: b.token }); return json({ ok: true });
+    case 'remove_claude_run': await removeKey(db, 'claude'); return json({ ok: true });
     case 'remove_groq_key': await removeKey(db, 'groq'); return json({ ok: true });
     case 'accounts':
       return json({ accounts: await listAccounts(b.source, await accessToken(db, b.connection_id)) });

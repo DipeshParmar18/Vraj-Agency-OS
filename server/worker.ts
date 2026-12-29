@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { agentById } from '../shared/agents.js';
+import { claudeBusy } from '../shared/tasks.js';
 import type { ChatMessage, Tool } from './ai.js';
 import { aiFor } from './claude.js';
 import { internalAuth } from './crypto.js';
@@ -28,14 +29,24 @@ export async function enqueue(db: SupabaseClient, job: { agent_id: string; clien
 
 export const taskText = (t: { title: string; details: string }) => [t.title, t.details !== t.title && t.details].filter(Boolean).join('\n');
 
-/** Gives one task to its agent, which works on it here in the app. */
-export async function runTask(db: SupabaseClient, id: string): Promise<string> {
-  const t = must(await db.from('tasks').select('id, title, details, agent_id, client_id, status').eq('id', id).limit(1))[0];
+/** A task that an agent can start on now. Otherwise it says why not. */
+export async function readyTask(db: SupabaseClient, id: string) {
+  const t = must(await db.from('tasks').select('id, title, details, agent_id, client_id, status, claude_asked_at').eq('id', id).limit(1))[0];
   if (!t) throw new HttpError(404, 'That task was not found.');
   if (!t.agent_id) throw new HttpError(400, 'Give this task to an agent first.');
   if (t.status !== 'open' && t.status !== 'in_progress') throw new HttpError(409, 'Move this task back to To do first.');
   const agent = agentById(t.agent_id);
   if (agent?.perClient && !t.client_id) throw new HttpError(400, `Choose a client for this task. ${agent.name} works for one client at a time.`);
+  const [setting] = must(await db.from('agent_settings').select('enabled, name').eq('agent_id', t.agent_id));
+  if (!setting?.enabled) throw new HttpError(409, `${setting?.name || agent?.name} is switched off. Turn it on in AI team.`);
+  return t;
+}
+
+/** Gives one task to its agent, which works on it here in the app. */
+export async function runTask(db: SupabaseClient, id: string): Promise<string> {
+  const t = await readyTask(db, id);
+  if (claudeBusy(t)) throw new HttpError(409, 'Claude is already working on this task.');
+  const agent = agentById(t.agent_id);
   let job: string;
   try { job = await enqueue(db, { agent_id: t.agent_id, client_id: agent?.perClient ? t.client_id : null, instruction: taskText(t), task_id: t.id, trigger: 'owner' }); }
   catch (e) { throw e instanceof Error && e.message.includes('agent_jobs_one_per_task') ? new HttpError(409, 'An agent is already working on this task.') : e; }
@@ -43,9 +54,13 @@ export async function runTask(db: SupabaseClient, id: string): Promise<string> {
   return job;
 }
 
-/** Runs every task in To do that belongs to an agent. Says which ones could not start, and why. */
+/** Every task in To do that belongs to an agent, the oldest first. */
+export const waitingTasks = async (db: SupabaseClient) =>
+  must(await db.from('tasks').select('id, title, agent_id').eq('status', 'open').order('created_at').limit(200)).filter((t) => t.agent_id);
+
+/** Runs those tasks here. Says which ones could not start, and why. */
 export async function startTasks(db: SupabaseClient): Promise<{ started: number; skipped: { title: string; reason: string }[] }> {
-  const tasks = must(await db.from('tasks').select('id, title, agent_id').eq('status', 'open').order('created_at').limit(200)).filter((t) => t.agent_id);
+  const tasks = await waitingTasks(db);
   const skipped: { title: string; reason: string }[] = [];
   for (const t of tasks) {
     try { await runTask(db, t.id); }

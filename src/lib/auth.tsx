@@ -4,12 +4,15 @@ import { isDemo, onSignedOut, serverCall } from './store.js';
 
 const NAME = 'Vraj Digital Marketing Ai Agency';
 const MIN_PASSWORD = 12;
-interface Session { signed_in: boolean; missing: string[]; ai: boolean; app?: boolean; email?: string }
+interface Session { signed_in: boolean; missing: string[]; ai: boolean; starts?: boolean; app?: boolean; email?: string }
 type View = 'sign_in' | 'create' | 'forgot' | 'sent' | 'opened' | 'choose';
 
 const Ai = createContext(true);
 /** False while no AI is connected, so the agents cannot work. */
 export const useAi = () => useContext(Ai);
+const Starts = createContext(true);
+/** True when a task that is given to an agent can start at once. */
+export const useStarts = () => useContext(Starts);
 const App = createContext(false);
 /** True while the owner's AI app is connected, so work can be started there. */
 export const useApp = () => useContext(App);
@@ -19,7 +22,7 @@ export const useEmail = () => useContext(Email);
 
 // A link from an email brings a one-time token after the #, or the reason it failed.
 // It is taken out of the address at once, so it does not stay in the browser history.
-const link = new URLSearchParams(isDemo ? '' : location.hash.slice(1));
+const link = new URLSearchParams(isDemo || typeof location === 'undefined' ? '' : location.hash.slice(1));
 const token = link.get('access_token'), broken = link.has('error');
 if (token || broken) history.replaceState(null, '', '/');
 
@@ -80,7 +83,7 @@ export function Gate({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => { check(); return onSignedOut(() => { setView('sign_in'); setSession((s) => ({ missing: [], ai: s?.ai ?? true, signed_in: false })); }); }, [check]);
 
-  if (isDemo || (session?.signed_in && view !== 'opened' && view !== 'choose')) return <Ai value={isDemo || session!.ai}><App value={!isDemo && Boolean(session!.app)}><Email value={isDemo ? 'owner@example.com' : session!.email ?? ''}>{children}</Email></App></Ai>;
+  if (isDemo || (session?.signed_in && view !== 'opened' && view !== 'choose')) return <Ai value={isDemo || session!.ai}><Starts value={isDemo || Boolean(session!.starts)}><App value={!isDemo && Boolean(session!.app)}><Email value={isDemo ? 'owner@example.com' : session!.email ?? ''}>{children}</Email></App></Starts></Ai>;
   if (!session && !error) return <Loading />;
   const enter = () => { setView('sign_in'); setSession((s) => ({ ...s!, signed_in: true })); check(); };
   return (

@@ -96,7 +96,17 @@ In the app, open **Integrations, Connect your AI**, pick one and follow its step
 
 **One setup.** On Windows, **Download setup for Windows** in Integrations gives a small file that adds the address to the ChatGPT app (`~/.codex/config.toml`) and Antigravity (`~/.gemini/config/mcp_config.json`), and opens Claude's form already filled in. It is written by `shared/setup-file.ts`. It downloads nothing, holds no key, and keeps a copy of any settings file it changes. You still press **Allow** once in each app.
 
-**Run.** Each task that is given to an agent has a **Run** button, on the board and in the list. It starts that agent here in the app, on the Gemini key. While it works, the task shows each step. Without a key, **Run** asks for it once and then starts. Work done here never needs permission in Claude or another app. Connecting Gemini also makes it the **Working AI**; you can switch back.
+**Run.** Each task that is given to an agent has a **Run** button, on the board and in the list. It starts that agent here in the app, on the Gemini key. While it works, the task shows each step. If nothing is set up, **Run** asks for the one missing step and then starts. Work done here never needs permission in Claude or another app. Connecting Gemini also makes it the **Working AI**; you can switch back.
+
+**Start by itself.** When you assign a task to an agent, the agent starts at once, with Gemini or with Claude. Starter tasks and follow-up reminders wait for **Run**, so a new client does not start ten runs at the same time.
+
+For Claude, the app starts a [scheduled task](https://code.claude.com/docs/en/routines) in your Claude account, which works through the agency connector. This needs a paid Claude plan (Pro or higher) and has no extra cost: each run counts towards the plan's limits, with at most 30 starts an hour. Anthropic calls this feature a research preview, so it can change. To set it up once:
+
+1. In Claude, create a scheduled task named **Agency tasks from the app**, with only the agency connector and this text: *Call list_tasks on the agency connector. For each task in start_now, one at a time, call start_work with its task_id, follow the brief it returns, and call finish_work. Call list_tasks again and repeat until start_now is empty. If start_now is empty at the start, stop. Use only this connector. Never send or publish anything.*
+2. Edit it, add an **API** trigger, and press **Generate token**.
+3. In the app, open **Integrations, Claude** and paste the Fire URL and the token. The app saves them encrypted, and the token can only start that one task.
+
+If a run needs your permission for the connector, set its tools to **Always allow** in Claude, under **Customize, Connectors**. A task shows **Claude is working** with a link to watch it. If there is no result after an hour, **Run** comes back. If Claude cannot start, the task goes back to **To do** and the app says why.
 
 **Senior check.** Before a task moves to **Review**, a second AI call scores the work from 1 to 10. Below 7, the agent improves its drafts, at most twice. You see the last score and its reason. If the check cannot run, you get the work without a score. It applies to work done inside this app, and uses a few more of the day's requests.
 
@@ -108,7 +118,7 @@ In the app, open **Integrations, Connect your AI**, pick one and follow its step
 
 **Switch any time.** **Working AI**, in **Tasks** and in **Integrations**, chooses which connected app does the agents' work. Only that app can start tasks; another app is told who was chosen, and can only finish what it already started. Until you choose, the app connected last does the work. **Start work** opens the Claude or ChatGPT computer app with the words typed in. With Gemini, it starts every task in **To do** that is given to an agent, right in this app; each task moves to **Review**, or back to **To do** if the run fails. Antigravity has no such link, so you copy them.
 
-Then give an agent a task in the app, and type **Do my open agency tasks** in a new chat. The AI reads the task, takes on that agent's brief and skills, does the work, and moves the task to **Review**. Drafts wait in **Approvals**. Work starts only when you ask, and counts towards your plan's limits in that app. The daily schedule and the Jarvis chat page need the Gemini key or another AI key.
+Then give an agent a task in the app, and type **Do my open agency tasks** in a new chat. The AI reads the task, takes on that agent's brief and skills, does the work, and moves the task to **Review**. Drafts wait in **Approvals**. Without automatic start, work begins only when you ask. It counts towards your plan's limits in that app. The daily schedule and the Jarvis chat page need the Gemini key or another AI key.
 
 The pasted Gemini key is tested with one small request, then saved encrypted with a key made from `SUPABASE_SECRET_KEY`. It never goes back to a browser. If you replace the Supabase key, paste the Gemini key again. `GEMINI_API_KEY` in your hosting settings also works, and is used first.
 
