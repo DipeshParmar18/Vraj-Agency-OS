@@ -1,7 +1,7 @@
 import { ArrowUp, ChevronRight, RefreshCw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useAi } from '../lib/auth.js';
+import { useAi, useApp } from '../lib/auth.js';
 import { SPECIALISTS } from '../../shared/agents.js';
 import { money, plural, today, when } from '../lib/format.js';
 import { useClientNames, useClients } from '../lib/hooks.js';
@@ -14,7 +14,7 @@ import { byUrgency, TaskList } from '../ui/TaskList.js';
 export function Home() {
   const { agentName } = useTeam();
   const chief = agentName('jarvis');
-  const ai = useAi();
+  const ai = useAi(), app = useApp();
   const go = useNavigate();
   const [ask, setAsk] = useState('');
   const clients = useClients();
@@ -50,7 +50,7 @@ export function Home() {
             <div className="row small muted">{briefing?.finished_at && when(briefing.finished_at)}
               <button className="btn plain" disabled={writing || !ai} onClick={() => attempt(async () => { await api('agents', { agent_id: 'jarvis', client_id: null, instruction: '' }); refresh('agent_jobs'); }, `${chief} is writing a new briefing`)}><RefreshCw size={15} aria-hidden />{writing ? 'Writing' : 'New briefing'}</button>
             </div></div>
-          {briefing ? <Markdown text={briefing.result} /> : <p className="muted">{ai ? 'No briefing yet. Add your first client and connect its data, then ask for one.' : `${chief} can write briefings and answer questions once an AI is connected.`}</p>}
+          {briefing ? <Markdown text={briefing.result} /> : <p className="muted">{ai ? 'No briefing yet. Add your first client and connect its data, then ask for one.' : app ? `Ask for a briefing from ${chief} in your Claude app.` : `${chief} can write briefings and answer questions once your Claude app is connected.`}</p>}
         </div>
         <form className="composer" style={{ maxWidth: 'none' }} onSubmit={submit}>
           <input aria-label={`Ask ${chief}`} placeholder={`Ask ${chief} anything about your agency`} disabled={!ai} value={ask} onChange={(e) => setAsk(e.target.value)} />
@@ -62,7 +62,7 @@ export function Home() {
         <div className="crew">{SPECIALISTS.map((a) => {
           const working = jobs.data?.some((j) => j.agent_id === a.id && (j.status === 'queued' || j.status === 'running')), waiting = pending.data?.filter((w) => w.agent_id === a.id).length ?? 0;
           const off = team.data?.find((t) => t.agent_id === a.id)?.enabled === false;
-          return <Link key={a.id} to="/team"><AgentIcon id={a.id} /><div><b>{agentName(a.id)}</b><span className="muted small">{a.service}</span><span className={`state ${working ? 'info' : waiting ? 'warn' : ''}`}>{working ? 'Working now' : waiting ? plural(waiting, 'draft') + ' for you' : off ? 'Switched off' : ai ? 'Ready' : 'Waiting for AI'}</span></div></Link>;
+          return <Link key={a.id} to="/team"><AgentIcon id={a.id} /><div><b>{agentName(a.id)}</b><span className="muted small">{a.service}</span><span className={`state ${working ? 'info' : waiting ? 'warn' : ''}`}>{working ? 'Working now' : waiting ? plural(waiting, 'draft') + ' for you' : off ? 'Switched off' : ai || app ? 'Ready' : 'Waiting for AI'}</span></div></Link>;
         })}</div>
       </Panel>
 

@@ -334,7 +334,7 @@ describe('access to the server', () => {
     expect(await open((await signIn('me@x.com', 'another long password')).cookie)).toBe(true);
     expect((await (await import('../api/google-start.js')).POST(post({}, (await signIn('me@x.com', 'another long password')).cookie.split(';')[0]))).status).toBe(503);
     vi.stubEnv('SUPABASE_SECRET_KEY', '');
-    expect(await (await GET(new Request('https://app.test/'))).json()).toEqual({ signed_in: false, missing: ['SUPABASE_SECRET_KEY'], ai: false });
+    expect(await (await GET(new Request('https://app.test/'))).json()).toEqual({ signed_in: false, missing: ['SUPABASE_SECRET_KEY'], ai: false, app: false });
     vi.unstubAllEnvs();
     signedIn = await newCookie();
   });
@@ -396,7 +396,7 @@ describe('access to the server', () => {
   it('lets the pages reach only what they need', async () => {
     const { POST } = await import('../api/data.js');
     const call = async (body: object) => { const r = await POST(post(body)); return [r.status, await r.json()] as const; };
-    for (const table of ['connection_secrets', 'oauth_states', 'login_attempts', 'sign_ins', 'owner', 'ai_usage', 'nothing']) expect((await call({ op: 'list', table }))[0], table).toBe(403);
+    for (const table of ['app_links', 'app_runs', 'app_run_steps', 'connection_secrets', 'oauth_states', 'login_attempts', 'sign_ins', 'owner', 'ai_usage', 'nothing']) expect((await call({ op: 'list', table }))[0], table).toBe(403);
     expect((await call({ op: 'remove', table: 'audit_log', id: '00000000-0000-4000-8000-000000000001' }))[0]).toBe(403);
     expect((await call({ op: 'call', fn: 'claim_job' }))[0]).toBe(400);
     const [, made] = await call({ op: 'insert', table: 'tasks', row: { title: 'Test' } });

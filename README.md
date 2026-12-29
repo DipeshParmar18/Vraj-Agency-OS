@@ -1,6 +1,6 @@
 # Vraj Digital Marketing Ai Agency
 
-An operating system for a digital marketing agency run by an AI team. React and TypeScript, Supabase for data and sign-in, and Vercel for hosting. The agents use Google's free Gemini API or, if you choose, paid Claude. Without either, the agents are off and everything else works.
+An operating system for a digital marketing agency run by an AI team. React and TypeScript, Supabase for data and sign-in, and Vercel for hosting. The agents work through your own Claude app, on the Claude plan you already have. They can also use Google's free Gemini API or the paid Claude API. Without any of these, the agents are off and everything else works.
 
 You talk to **Jarvis**. Jarvis knows every client, answers from real figures, and gives work to seven specialists. Their drafts wait in **Approvals** until you decide.
 
@@ -81,6 +81,21 @@ One Google sign-in covers all three. Use the Google account that has access to y
 
 In Clarity, open the client's project, then **Settings, Data Export, Generate new API token**. Paste it in the client's **Data sources** tab. Clarity shares only the last 1 to 3 days and allows 10 requests a day, so history builds up from the day you connect.
 
+## The Claude app
+
+This is the way to run the agents without an AI key.
+
+1. In the app, open **Integrations** and copy the address under **Claude app**.
+2. In Claude, open [Connectors](https://claude.ai/customize/connectors), choose **Add**, then **Add custom connector**, and paste the address. The free Claude plan allows one custom connector.
+3. Press **Connect**, then **Allow** on the page that opens.
+4. Give an agent a task in the app. Then type **Do my open agency tasks** in a new Claude chat.
+
+Claude reads the task, takes on that agent's brief and skills, does the work, and moves the task to **Review**. Drafts wait in **Approvals**. The work counts towards your Claude plan's own limits, and starts only when you ask in Claude. The daily schedule and the Jarvis chat page still need an AI key.
+
+ChatGPT can use the same address if your ChatGPT plan allows custom connectors. This has not been tested.
+
+How it works: `/mcp` is a [remote MCP server](https://claude.com/docs/connectors/building) with OAuth sign-in. The app never sees your Claude account, and Claude never sees your password here. Disconnect it in **Integrations** at any time.
+
 ## Skills
 
 A skill is a file that teaches an agent how you want something done, such as a checklist, a method or a tone guide. In **AI team**, open **Add skills** on an agent and upload `.md` or `.txt` files, or a `.zip` or `.skill` package. Only the text in a package is used, and scripts never run.
@@ -138,6 +153,7 @@ Meta Ads has no data connection yet. That agent works from the brief and the web
 - **The browser never reaches the database.** Every request goes through the server. Supabase's public keys can read nothing.
 - **Keys stay on the server.** Google and Clarity tokens are encrypted with AES-256-GCM, and the app never sends them to a browser.
 - **Agents are contained.** An agent working on one client cannot reach another client. Text from web pages and leads is treated as material, never as instructions. The page reader refuses private network addresses.
+- **Connected apps.** Only Claude and ChatGPT can be connected, and only by the signed-in owner. Keys last an hour, renew themselves, and are saved only as fingerprints. A new password disconnects every app. A connected app cannot approve, send, or change invoices or settings.
 - **Activity log.** Changes to clients, leads, drafts, agents, skills, connections and settings are recorded, and the app cannot edit the log.
 
 If a key leaks, replace it at its source, update your hosting settings, and deploy again.

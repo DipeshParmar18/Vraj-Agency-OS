@@ -5,7 +5,7 @@ import type { GoalProgress } from '../shared/health.js';
 import { SCORE_DAYS, scorecard } from '../shared/scorecard.js';
 import { TASK_STAGES, type TaskStage } from '../shared/tasks.js';
 import { balanceOf, invoiceTotals, proposalTotals, type Agreement, type Invoice, type Payment, type Proposal } from '../shared/deals.js';
-import { placeLead, type Place } from '../shared/places.js';
+import { BUSINESS_TYPES, placeLead, type Place } from '../shared/places.js';
 import { FINDINGS, hasContact, PARTS, scoreLead, verdict } from '../shared/sales.js';
 import { compare, daysAgo, type MetricRow, type SourceId } from '../shared/metrics.js';
 import { tool } from './ai.js';
@@ -102,10 +102,26 @@ export function clientTools(c: ToolContext & { client: { id: string; website: st
 
 const SEARCHES = 5, NEW_LEADS = 10; // for each run, to be fair to the free map service and to the owner's time
 
-export function salesTools(c: ToolContext) {
+interface Found { place: Place; type: string; area: string }
+/** What one run has searched for, found and added. */
+export interface SearchMemory {
+  /** Records one more search or new lead, and returns how many there are now. */
+  count(kind: 'search' | 'lead'): Promise<number>;
+  keep(places: Place[], type: string, area: string): Promise<void>;
+  find(businessId: string): Promise<Found | undefined>;
+}
+/** For a run that stays inside one server call. */
+function runMemory(): SearchMemory {
+  const found = new Map<string, Found>(), counts = { search: 0, lead: 0 };
+  return {
+    count: async (kind) => ++counts[kind],
+    keep: async (places, type, area) => { for (const place of places) found.set(place.id, { place, type, area }); },
+    find: async (id) => found.get(id),
+  };
+}
+
+export function salesTools(c: ToolContext, memory = runMemory()) {
   const { db } = c;
-  const found = new Map<string, { place: Place; type: string; area: string }>();
-  let searches = 0, added = 0;
   return [
     tool({
       name: 'list_leads', description: 'Open leads in the pipeline, newest first, with the drafts already written for them.', inputSchema: z.object({}),
@@ -119,27 +135,27 @@ export function salesTools(c: ToolContext) {
       },
     }),
     tool({
-      name: 'find_businesses', description: `Searches a free public map for businesses of one type in one city. Coverage is partial, and a missing website may only be missing from the map. At most ${SEARCHES} searches for each run.`,
-      inputSchema: z.object({ type: z.string().min(2).max(60).describe('For example: Dentists'), city: z.string().min(2).max(100) }),
+      name: 'find_businesses', description: `Searches a free public map for businesses of one type in one city, up to about 25 km from its centre. Coverage is partial, and a missing website may only be missing from the map. At most ${SEARCHES} searches for each run.`,
+      inputSchema: z.object({ type: z.string().min(2).max(60).describe(`Best results with one of: ${Object.keys(BUSINESS_TYPES).join(', ')}. Other words are looked for in business names.`), city: z.string().min(2).max(100) }),
       run: async ({ type, city }) => {
-        if (++searches > SEARCHES) throw new Error('That is enough searches for this run. Work with what you found.');
-        const { area, places } = await findPlaces(type, city);
-        for (const place of places) found.set(place.id, { place, type, area });
+        if (await memory.count('search') > SEARCHES) throw new Error('That is enough searches for this run. Work with what you found.');
+        const { area, places: all } = await findPlaces(type, city);
+        const places = all.slice(0, RECENT);
+        await memory.keep(places, type, area);
         // Contact details stay out here too. They are added when the lead is saved.
-        return out({ area, businesses: places.slice(0, RECENT).map((p) => ({ business_id: p.id, name: p.name, website: p.website, address: p.address, has_phone: Boolean(p.phone), has_email: Boolean(p.email) })) });
+        return out({ area, businesses: places.map((p) => ({ business_id: p.id, name: p.name, website: p.website, address: p.address, has_phone: Boolean(p.phone), has_email: Boolean(p.email) })) });
       },
     }),
     tool({
       name: 'add_found_lead', description: `Saves a business from find_businesses as a new lead, with its contact details. At most ${NEW_LEADS} for each run.`,
       inputSchema: z.object({ business_id: z.string().max(60), interest: z.string().max(200).describe('The agency service that may fit') }),
       run: async ({ business_id, interest }) => {
-        const hit = found.get(business_id);
+        const hit = await memory.find(business_id);
         if (!hit) throw new Error('Use a business_id that find_businesses returned.');
         const row = placeLead(hit.place, hit.type, hit.area, daysAgo(0));
         if (must(await db.from('leads').select('id').eq('company', row.company).limit(1)).length) return out({ saved: false, reason: 'This business is already a lead.' });
-        if (added >= NEW_LEADS) throw new Error('That is enough new leads for this run.');
+        if (await memory.count('lead') > NEW_LEADS) throw new Error('That is enough new leads for this run.');
         const { id } = must(await db.from('leads').insert({ ...row, interest }).select('id').single());
-        added++;
         return out({ saved: true, lead_id: id });
       },
     }),

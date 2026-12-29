@@ -1,7 +1,7 @@
 import { Bot, CalendarDays, CheckCheck, ChevronDown, ClipboardCheck, FileSignature, FileText, Flag, Handshake, IndianRupee, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Plug, Receipt, RefreshCw, Route as Path, ScrollText, Settings as Cog, SquareCheck, Sun, Target, Users } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation, Link } from 'react-router';
-import { useAi, useEmail } from './lib/auth.js';
+import { useAi, useApp, useEmail } from './lib/auth.js';
 import { setCurrency } from './lib/format.js';
 import { useClients } from './lib/hooks.js';
 import { isFlag } from './lib/insights.js';
@@ -16,6 +16,7 @@ import { Home } from './pages/Home.js';
 import { Integrations } from './pages/Integrations.js';
 import { Jarvis } from './pages/Jarvis.js';
 import { Kpis } from './pages/Kpis.js';
+import { Allow } from './pages/Allow.js';
 import { Agreement, Agreements } from './pages/Agreements.js';
 import { Invoice, Invoices } from './pages/Invoices.js';
 import { LeadToPayment } from './pages/LeadToPayment.js';
@@ -51,12 +52,13 @@ const SALES_OPEN = 'sales-menu';
 const Brand = () => <div className="brand"><img src="/icon.svg" alt="" /><span>Vraj Digital Marketing Ai Agency</span></div>;
 
 export const App = () => (
-  <TeamProvider><Routes><Route path="print/:kind/:id" element={<Print />} /><Route path="*" element={<Shell />} /></Routes></TeamProvider>
+  <TeamProvider><Routes><Route path="print/:kind/:id" element={<Print />} /><Route path="allow" element={<Allow />} /><Route path="*" element={<Shell />} /></Routes></TeamProvider>
 );
 
 function Shell() {
   const { agentName } = useTeam();
   const ai = useAi();
+  const app = useApp();
   const email = useEmail();
   const [open, setOpen] = useState(false);
   const [salesOpen, setSalesOpen] = useState(() => { try { return localStorage.getItem(SALES_OPEN) !== 'closed'; } catch { return true; } });
@@ -120,7 +122,7 @@ function Shell() {
             ))}
           </div>
           <div className="foot">
-            {!ai && <p className="off"><b>AI team is off</b>No AI is connected yet. Everything else works.</p>}
+            {!ai && (app ? <p className="off on"><b>AI team is ready</b>Start work in your Claude app.</p> : <Link to="/integrations" className="off"><b>AI team is off</b>Connect your Claude app to start it.</Link>)}
             <div className="me">
               <span className="initials" aria-hidden>{(email[0] ?? 'V').toUpperCase()}</span>
               <div><b>Owner</b><span title={email}>{email || 'Signed in'}</span></div>
