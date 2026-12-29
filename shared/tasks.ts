@@ -19,7 +19,8 @@ const BY_SERVICE: Partial<Record<AgentId, Starter[]>> = {
   google_ads: [['Check conversion tracking in Google Ads', 3, 'high'], ['Review search terms and wasted spend', 5, 'medium'], ['Plan campaigns, keywords and budget', 7, 'medium']],
   seo: [['Audit the website and prepare the SEO plan', 5, 'high'], ['Choose target keywords for the main pages', 7, 'medium'], ['Fix titles, descriptions and headings on the main pages', 10, 'medium']],
   meta_ads: [['Check the Meta Pixel and the ad account setup', 3, 'high'], ['Plan the first creative test', 7, 'medium']],
-  content: [['Plan the first month of content', 7, 'medium'], ['Write the first week of posts', 10, 'medium']],
+  content: [['Plan the first month of content', 7, 'medium'], ['Write the first article', 10, 'medium']],
+  social: [['Review the social profiles and write new bios', 4, 'high'], ['Plan the first month of posts', 7, 'medium'], ['Write the first week of posts with Muse prompts', 10, 'medium']],
   web: [['Review the main pages and list the fixes', 5, 'medium'], ['Improve the main landing page', 12, 'medium']],
   analytics: [['Check GA4 key events and Clarity', 4, 'high'], ['Set goals and record today\'s numbers', 7, 'medium']],
 };

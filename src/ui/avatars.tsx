@@ -1,4 +1,4 @@
-import { BarChart3, Code2, Handshake, Megaphone, PenLine, Search, Target, type LucideIcon } from 'lucide-react';
+import { BarChart3, Code2, Handshake, Megaphone, PenLine, Search, Share2, Target, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { AgentId } from '../../shared/agents.js';
 
@@ -36,6 +36,11 @@ const LOOKS: Record<Exclude<AgentId, 'jarvis'>, Look> = {
     back: '#cfd8e3', suit: '#2a3a55', trim: '#9fc3ee', skin: '#eebd9c', icon: PenLine,
     behind: <circle cx="48" cy="17" r="8" fill="#231a1a" />,
     front: <><path d="M31 43c-2-17 6-24 17-24s19 7 17 24c-2-8-6-12-10-14-8 1-18 3-24 14Z" fill="#33262a" /><Eyes /><Smile /><path d="M64.5 40v7q0 7-9 8" fill="none" stroke="#1b2536" strokeWidth="2" /><rect x="62.5" y="37" width="4.5" height="9" rx="2.2" fill="#1b2536" /></>,
+  },
+  social: { // long fair hair, a winged headband and a red cape
+    back: '#cfe3f1', suit: '#3b4754', trim: '#ffffff', skin: '#f0c4a2', icon: Share2,
+    behind: <><path d="M14 98c-2-18 8-30 20-34h28c12 4 22 16 20 34Z" fill="#b3202c" /><path d="M27 66c-3-14-3-50 21-50s24 36 21 50c-6 5-36 5-42 0Z" fill="#c99a3c" /></>,
+    front: <><path d="M31 42c-1-17 6-24 17-24s18 7 17 24c-3-7-7-11-12-13-7 3-16 5-22 13Z" fill="#e2b654" /><path d="M31 33q17-6 34 0" fill="none" stroke="#8896a5" strokeWidth="4" /><path d="M31 33c-6-3-9-9-9-16 6 2 10 7 11 14ZM65 33c6-3 9-9 9-16-6 2-10 7-11 14Z" fill="#f4f7fa" stroke="#8896a5" strokeWidth="1" /><Eyes y={43} /><path d="M37 50c2 10 6 12 11 12s9-2 11-12c-3 3-7 1-11 1s-8 2-11-1Z" fill="#d1a045" /><path d="M44 54.5q4 2.5 8 0" fill="none" stroke="#8a4b3a" strokeWidth="1.8" strokeLinecap="round" /></>,
   },
   web: { // a red hood and a blue scarf over the face
     back: '#bcd6fb', suit: '#1d4fb5', trim: '#ffffff', skin: '#c98f68', icon: Code2,

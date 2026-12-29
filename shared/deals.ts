@@ -92,7 +92,8 @@ const SCOPES: Record<string, string[]> = {
   google_ads: ['Google Ads: account and campaign setup, keywords, ad copy and negative keywords', 'Google Ads: weekly checks of spend, search terms and bids'],
   seo: ['SEO: website audit, keyword plan, and on-page and technical fixes', 'SEO: Google Business Profile and AI search improvements'],
   meta_ads: ['Meta Ads: audiences, creatives and campaign setup on Facebook and Instagram', 'Meta Ads: regular creative tests'],
-  content: ['Content: monthly plan, posts and captions'],
+  content: ['Content: monthly plan, articles, website copy and emails'],
+  social: ['Social media: profile setup, monthly plan, posts, reels and captions'],
   web: ['Website: page plan, design, build, mobile checks and launch', 'Website: contact form and visitor tracking setup'],
   analytics: ['Tracking: GA4, Search Console and Microsoft Clarity setup and checks'],
 };

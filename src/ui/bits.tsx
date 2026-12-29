@@ -53,7 +53,17 @@ marked.use({ gfm: true, breaks: true });
 export function Markdown({ text }: { text: string }) {
   const html = useMemo(() => DOMPurify.sanitize(marked.parse(text, { async: false }), { FORBID_TAGS: ['img', 'style', 'form', 'input', 'svg', 'video', 'audio'], FORBID_ATTR: ['style', 'class', 'id'] })
     .replace(/<a /g, '<a target="_blank" rel="noopener noreferrer" '), [text]);
-  return <div className="md" dangerouslySetInnerHTML={{ __html: html }} />;
+  const ref = useRef<HTMLDivElement>(null);
+  // Text in a code box, such as a prompt for a picture, is there to be pasted somewhere else.
+  useEffect(() => {
+    for (const box of ref.current?.querySelectorAll('pre') ?? []) {
+      if (box.previousElementSibling?.className === 'btn copybox') continue;
+      const copy = Object.assign(document.createElement('button'), { type: 'button', className: 'btn copybox', textContent: 'Copy' });
+      copy.onclick = () => navigator.clipboard.writeText((box.textContent ?? '').trim()).then(() => { copy.textContent = 'Copied'; }, () => { copy.textContent = 'Could not copy'; });
+      box.before(copy);
+    }
+  }, [html]);
+  return <div ref={ref} className="md" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
