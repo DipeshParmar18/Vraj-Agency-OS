@@ -29,6 +29,7 @@ let pg: PGlite;
 const server = { role: 'service_role' } as const;
 let claude: ((body: any) => object[])[] = [];
 let sent: any[] = [];
+let groq: ((body: any) => object | Response)[] = [];
 let gemini: ((body: any) => object | Response)[] = [];
 let google: (url: string, body: any) => unknown = () => { throw new Error('unexpected Google call'); };
 
@@ -72,7 +73,7 @@ async function auth(path: string, req: Request): Promise<Response> {
   throw new Error(path);
 }
 
-const PASTED = 'AQ.pasted_key-0123456789';
+const PASTED = 'AQ.pasted_key-0123456789', GROQ = `gsk_${'a1'.repeat(20)}`;
 beforeAll(async () => {
   pg = await createDb();
   Object.assign(process.env, {
@@ -95,6 +96,17 @@ beforeAll(async () => {
       const out = next(body);
       return out instanceof Response ? out : new Response(`data: ${JSON.stringify(out)}\r\n\r\n`);
     }
+    if (url.host === 'api.groq.com') {
+      const key = req.headers.get('authorization');
+      if (url.pathname.endsWith('/models')) return Response.json({}, { status: key === `Bearer ${GROQ}` ? 200 : 401 });
+      expect(key).toBe(`Bearer ${GROQ}`);
+      const body = await req.json();
+      sent.push(body);
+      const next = groq.shift();
+      if (!next) throw new Error('Groq was called more often than expected');
+      const out = next(body);
+      return out instanceof Response ? out : Response.json(out);
+    }
     if (url.host === 'api.anthropic.com') {
       const body = await req.json();
       sent.push(body);
@@ -108,7 +120,7 @@ beforeAll(async () => {
   });
   signedIn = await newCookie();
 });
-beforeEach(() => { claude = []; gemini = []; sent = []; });
+beforeEach(() => { claude = []; groq = []; gemini = []; sent = []; });
 afterEach(async () => { while (background.length) await background.shift(); });
 
 const post = (body: unknown, cookie = signedIn) => new Request('https://app.test/api/x', { method: 'POST', headers: { cookie }, body: JSON.stringify(body) });
@@ -431,11 +443,14 @@ describe('agents', () => {
   it('runs a job from start to a draft waiting for approval, with its skills', async () => {
     await as(pg, server, "insert into agent_skills (agent_id, title, content, enabled) values ('seo', 'Audit', 'Check headings first', true), ('seo', 'Old', 'Unused method', false), ('web', 'Other', 'Not for SEO', true)");
     const { POST } = await import('../api/agents.js');
-    gemini = [use('get_client', {}), use('save_draft', { title: 'New title', summary: 's', content: 'c', category: 'Title', impact: 4, effort: 1 }), say('Drafted one title.')];
+    gemini = [use('get_client', {}), use('save_draft', { title: 'New title', summary: 's', content: 'c', category: 'Title', impact: 4, effort: 1 }), say('Drafted one title.'), say('{"score": 9, "note": "Ready to use."}')];
     expect((await POST(post({ agent_id: 'seo', client_id: clientId, instruction: 'Find quick wins' }))).status).toBe(200);
     await settle();
     const [job] = await as(pg, server, "select * from agent_jobs where agent_id = 'seo'");
-    expect(job).toMatchObject({ status: 'done', result: 'Drafted one title.', error: '' });
+    expect(job).toMatchObject({ status: 'done', result: 'Drafted one title.', error: '', review_score: 9, review_note: 'Ready to use.' });
+    expect(job.steps.map((s: any) => s.text)).toEqual(['Reading the task', 'Reading the client brief', 'Writing a draft: New title', 'A senior agent checks the work', 'Score: 9 of 10']);
+    expect(sent[3].tools).toBeUndefined();
+    expect(JSON.stringify(sent[3].contents)).toContain('New title');
     expect((await as(pg, server, 'select * from work_items'))[0]).toMatchObject({ title: 'New title', status: 'pending', client_id: clientId, job_id: job.id });
     const system = sent[0].systemInstruction.parts[0].text;
     expect(system).toContain('You are Captain America, the SEO specialist');
@@ -444,7 +459,73 @@ describe('agents', () => {
     expect(JSON.stringify(sent[1].contents)).toContain('Be brief');
     expect(sent[1].contents[1].parts[0].thoughtSignature).toBe('sig');
     expect(JSON.stringify(sent[0].tools)).not.toMatch(/\$schema|additionalProperties/);
-    expect(Number((await as(pg, server, 'select ai_requests_today() as n'))[0].n)).toBe(3);
+    expect(Number((await as(pg, server, 'select ai_requests_today() as n'))[0].n)).toBe(4);
+  });
+
+  it('improves weak work at most twice, and never loses it', async () => {
+    const { POST } = await import('../api/agents.js');
+    const run = async () => { await POST(post({ agent_id: 'seo', client_id: clientId, instruction: 'Write a page' })); await settle(); return (await as(pg, server, 'select * from agent_jobs order by created_at desc limit 1'))[0]; };
+    const score = (n: number) => say(`Here it is: {"score": ${n}, "note": "Too thin."}`);
+    const improve = (content: string) => (body: any) => { const [, id] = JSON.stringify(body.contents).match(/draft id=\\"([\w-]+)/)!; return use('improve_draft', { draft_id: id, title: 'A page', summary: 's', content })(); };
+    gemini = [use('save_draft', { title: 'A page', summary: 's', content: 'v1', category: 'Page', impact: 3, effort: 2 }), say('First.'), score(4), improve('v2'), say('Second.'), score(5), improve('v3'), say('Third.'), score(6)];
+    const twice = await run();
+    expect(twice).toMatchObject({ status: 'done', result: 'Third.', review_score: 6 });
+    expect(gemini).toHaveLength(0);
+    expect(await as(pg, server, 'select content, status from work_items where job_id = $1', [twice.id])).toEqual([{ content: 'v3', status: 'pending' }]);
+
+    // The check itself can fail. A draft of another run, or one that the owner has decided on, cannot be changed.
+    const other = use('improve_draft', { draft_id: (await as(pg, server, 'select id from work_items where job_id = $1', [twice.id]))[0].id, title: 'Taken', summary: 's', content: 'x' });
+    gemini = [say('Work.'), score(3), other, say('Better.'), say('no score here')];
+    expect(await run()).toMatchObject({ status: 'done', result: 'Better.', review_score: null });
+    expect(await as(pg, server, "select 1 from work_items where title = 'Taken'")).toEqual([]);
+    gemini = [say('Work.'), answer([], 'SAFETY')];
+    expect(await run()).toMatchObject({ status: 'done', result: 'Work.', review_score: null });
+    await as(pg, server, 'delete from work_items where job_id = $1', [twice.id]);
+  });
+
+  it('carries on with Groq when Gemini is used up', async () => {
+    const sources = async (body: object) => { const r = await (await import('../api/sources.js')).POST(post(body)); return { status: r.status, body: await r.json() }; };
+    expect((await sources({ action: 'groq_key', key: 'gsk_short' })).body.error).toContain('does not look like');
+    expect((await sources({ action: 'groq_key', key: `gsk_${'b'.repeat(40)}` })).body.error).toContain('did not accept');
+    expect((await sources({ action: 'groq_key', key: GROQ })).status).toBe(200);
+    expect(JSON.stringify(await as(pg, server, 'select * from ai_keys'))).not.toContain(GROQ);
+
+    const usedUp = () => new Response('{"error":{"details":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}}', { status: 429 });
+    const chat = (message: object, finish_reason = 'stop') => () => ({ choices: [{ message: { role: 'assistant', content: null, ...message }, finish_reason }], usage: { prompt_tokens: 5, completion_tokens: 5 } });
+    const call = (id: string, name: string, args: string) => chat({ tool_calls: [{ id, type: 'function', function: { name, arguments: args } }] }, 'tool_calls');
+    const before = Number((await as(pg, server, 'select ai_requests_today() as n'))[0].n);
+    await as(pg, server, "insert into agent_skills (agent_id, title, content, enabled) values ('seo', 'Long', $1, true)", ['y'.repeat(30_000)]);
+    gemini = [use('get_client', {}), usedUp, usedUp];
+    groq = [
+      () => new Response('{"error":{"message":"slow down"}}', { status: 429, headers: { 'retry-after': '30' } }), // the second model steps in
+      call('c1', 'get_client', '{}'), call('c2', 'save_draft', '{broken'), chat({ content: 'Done on Groq.' }), chat({ content: '{"score": 8, "note": "Good."}' }),
+    ];
+    await (await import('../api/agents.js')).POST(post({ agent_id: 'seo', client_id: clientId, instruction: 'Check the titles' }));
+    await settle();
+    const [job] = await as(pg, server, 'select * from agent_jobs order by created_at desc limit 1');
+    expect(job).toMatchObject({ status: 'done', result: 'Done on Groq.', review_score: 8 });
+    expect(job.steps.map((s: any) => s.text)).toContain('Gemini is at its free limit, so Groq carries on');
+    const asked = sent.filter((b) => b.model);
+    expect(asked.map((b) => b.model)).toEqual(['openai/gpt-oss-120b', 'openai/gpt-oss-20b', ...Array(3).fill('openai/gpt-oss-120b')]);
+    expect(asked[0].messages[1].content).toContain('after these steps: get_client');
+    for (const b of asked) expect(JSON.stringify(b.messages).length).toBeLessThan(20_000);
+    expect(asked[3].messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'c2', content: expect.stringContaining('not valid') });
+    expect(Number((await as(pg, server, 'select ai_requests_today() as n'))[0].n)).toBe(before + 1);
+
+    // Without the backup, the message stays as it was.
+    expect((await sources({ action: 'remove_groq_key' })).status).toBe(200);
+    gemini = [usedUp];
+    await (await import('../api/agents.js')).POST(post({ agent_id: 'seo', client_id: clientId, instruction: 'Again' }));
+    await settle();
+    expect((await as(pg, server, 'select status, error from agent_jobs order by created_at desc limit 1'))[0]).toMatchObject({ status: 'failed', error: expect.stringContaining('used up') });
+    await as(pg, server, "delete from agent_skills where title = 'Long'");
+  });
+
+  it('keeps Groq requests short', async () => {
+    const { fit } = await import('../server/groq.js');
+    const long = fit([{ role: 'user', content: 'u'.repeat(9000) }, ...Array.from({ length: 6 }, (_, i) => ({ role: 'tool' as const, tool_call_id: `${i}`, content: 'r'.repeat(5000) }))]);
+    expect(long.reduce((n, m) => n + m.content!.length, 0)).toBeLessThan(10_500);
+    expect(long.at(-1)!.content).toContain('rrr');
   });
 
   it('sends a draft back with feedback', async () => {

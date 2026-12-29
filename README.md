@@ -95,7 +95,11 @@ In the app, open **Integrations, Connect your AI**, pick one and follow its step
 
 **One setup.** On Windows, **Download setup for Windows** in Integrations gives a small file that adds the address to the ChatGPT app (`~/.codex/config.toml`) and Antigravity (`~/.gemini/config/mcp_config.json`), and opens Claude's form already filled in. It is written by `shared/setup-file.ts`. It downloads nothing, holds no key, and keeps a copy of any settings file it changes. You still press **Allow** once in each app.
 
-**Run.** Each task that is given to an agent has a **Run** button, on the board and in the list. It starts that agent here in the app, on the Gemini key.
+**Run.** Each task that is given to an agent has a **Run** button, on the board and in the list. It starts that agent here in the app, on the Gemini key. While it works, the task shows each step.
+
+**Senior check.** Before a task moves to **Review**, a second AI call scores the work from 1 to 10. Below 7, the agent improves its drafts, at most twice. You see the last score and its reason. If the check cannot run, you get the work without a score. It applies to work done inside this app, and uses a few more of the day's requests.
+
+**Free backup.** With a [Groq](https://console.groq.com/keys) key in **Integrations, Gemini**, Groq carries on when Gemini is at its limit or busy. Its [limits](https://console.groq.com/docs/rate-limits) are small (about 8,000 tokens a minute and 100 requests a day for each model), so long skills are shortened and big tasks can run out of time. Groq says it [does not keep requests by default](https://console.groq.com/docs/your-data), except for up to 30 days to look into errors or abuse.
 
 **Switch any time.** **Working AI**, in **Tasks** and in **Integrations**, chooses which connected app does the agents' work. Only that app can start tasks; another app is told who was chosen, and can only finish what it already started. Until you choose, the app connected last does the work. **Start work** opens the Claude or ChatGPT computer app with the words typed in. With Gemini, it starts every task in **To do** that is given to an agent, right in this app; each task moves to **Review**, or back to **To do** if the run fails. Antigravity has no such link, so you copy them.
 
@@ -123,7 +127,7 @@ Each agent can use up to 60,000 characters of skills at once. Turn a skill off t
 |---|---|---|
 | Vercel | The Hobby plan, for personal and non-commercial use only | The site pauses until the limit resets |
 | Supabase | 500 MB of data | Saving stops. A project with no activity for a week is paused; the daily run prevents that |
-| Gemini | About 500 requests a day | The AI team waits until the next day |
+| Gemini | About 500 requests a day | Groq carries on if you connected it. Otherwise the AI team waits until the next day |
 
 **Claude is the one paid option, and it is off.** The Claude API charges for each use, and a Claude subscription does not cover it. To use it:
 

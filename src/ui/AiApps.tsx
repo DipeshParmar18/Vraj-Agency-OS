@@ -43,7 +43,7 @@ const GUIDES: { id: string; name: string; about: string; steps: ReactNode[] }[] 
 ];
 
 /** Gemini on the owner's free key. It works inside this app, also outside the US. */
-function GeminiKey({ gemini }: { gemini: Links['gemini'] }) {
+function GeminiKey({ gemini, groq }: { gemini: Links['gemini']; groq: boolean }) {
   const [again, setAgain] = useState(false);
   // The whole app learns from the server whether it has an AI, so the page loads again.
   if (gemini && !again) return (
@@ -51,6 +51,7 @@ function GeminiKey({ gemini }: { gemini: Links['gemini'] }) {
       <Notice tone="good">Gemini is connected. It can do your agents' tasks, and you can talk to Jarvis here in the app.</Notice>
       {gemini === 'saved' ? <div className="row"><button type="button" className="btn" onClick={() => setAgain(true)}>Change the key</button><button type="button" className="btn plain danger" onClick={() => { if (sure('Remove the Gemini key? Gemini stops working for your agents.')) void attempt(async () => { await api('sources', { action: 'remove_gemini_key' }); location.reload(); }); }}>Remove the key</button></div>
         : <p className="muted small">The key is GEMINI_API_KEY in your hosting settings. Change it there.</p>}
+      <GroqKey connected={groq} />
     </div>
   );
   return (
@@ -67,6 +68,30 @@ function GeminiKey({ gemini }: { gemini: Links['gemini'] }) {
       <Notice tone="warn">On the free plan, Google may use what Gemini reads and writes to improve its products, and people at Google may review it. Keep passwords, bank details and private client information out of briefs, notes and chats.</Notice>
       <p className="muted small">The Gemini app itself can connect to other apps only in the US for now.</p>
     </div>
+  );
+}
+
+/** A second free key. It takes over while Gemini is at its limit. */
+function GroqKey({ connected }: { connected: boolean }) {
+  if (connected) return (
+    <div className="stack">
+      <Notice tone="good">Groq is connected as your free backup. It carries on when Gemini reaches its limit.</Notice>
+      <div className="row"><button type="button" className="btn plain danger" onClick={() => { if (sure('Remove the Groq key?')) void attempt(async () => { await api('sources', { action: 'remove_groq_key' }); location.reload(); }); }}>Remove Groq</button></div>
+    </div>
+  );
+  return (
+    <details className="more"><summary>Add a free backup (you can skip this)</summary>
+      <div className="stack">
+        <p className="muted small">Groq carries on when Gemini reaches its free limit. Its own free limit is small, so it suits short tasks.</p>
+        <ol className="howto">
+          <li><span>Open <Out to="https://console.groq.com/keys">Groq</Out>, sign in, and create an API key. Stay on the free plan.</span></li>
+          <li><span>Paste the key here.</span>
+            <Form submit="Connect Groq" onSubmit={async (d) => { await api('sources', { action: 'groq_key', key: d.key }); location.reload(); }}>
+              <Field label="Groq key" hint="It is tested, then saved encrypted. It is never shown again."><input name="key" type="password" autoComplete="off" required maxLength={300} /></Field>
+            </Form></li>
+        </ol>
+      </div>
+    </details>
   );
 }
 
@@ -88,7 +113,7 @@ export function AiApps() {
       <div className="pad stack">
         <p>{data.apps.length ? 'Connect as many as you like, and switch between them above. Pick one to see its steps:' : 'Your agents can work through an AI you already use. Pick one:'}</p>
         <div><div className="seg" role="group" aria-label="AI app">{GUIDES.map((g) => <button key={g.id} aria-pressed={g.id === id} onClick={() => setId(g.id)}>{g.name}</button>)}</div></div>
-        {id === 'gemini' ? <GeminiKey gemini={data.gemini} /> : <><p className="muted small">{guide.about}</p>
+        {id === 'gemini' ? <GeminiKey gemini={data.gemini} groq={data.groq} /> : <><p className="muted small">{guide.about}</p>
         <ol className="howto">
           {id === 'claude'
             ? <li><span>Open the Claude form. It is already filled in.</span><a className="btn primary" style={{ marginTop: 6 }} href={claudeLink(data.address)} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} aria-hidden />Connect Claude</a></li>

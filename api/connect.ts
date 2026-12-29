@@ -4,6 +4,7 @@ import { allow, AllowRequest, appOfKey, connectedApps, mcpUrl, OAuthError, regis
 import { appServer } from '../server/app-tools.js';
 import { appUrl, hasEnv, HttpError } from '../server/env.js';
 import { geminiSince } from '../server/ai.js';
+import { groqConnected } from '../server/groq.js';
 import { adminDb, handle, json, must, requireOwner } from '../server/http.js';
 
 // Everything the owner's AI apps need, in one file, because Vercel's free plan allows 12 server functions.
@@ -39,8 +40,8 @@ export const GET = handle(async (request) => {
     case 'server': return json(serverInfo());
     case 'apps': {
       const db = await requireOwner(request);
-      const [apps, working, since] = await Promise.all([connectedApps(db), workingNow(db), geminiSince(db)]);
-      return json({ address: mcpUrl(), apps, working, gemini: since ? (hasEnv('GEMINI_API_KEY') ? 'hosting' : 'saved') : null });
+      const [apps, working, since, groq] = await Promise.all([connectedApps(db), workingNow(db), geminiSince(db), groqConnected(db)]);
+      return json({ address: mcpUrl(), apps, working, gemini: since ? (hasEnv('GEMINI_API_KEY') ? 'hosting' : 'saved') : null, groq });
     }
     default: throw new HttpError(405, 'Not allowed.');
   }

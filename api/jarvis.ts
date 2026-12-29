@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { agentById } from '../shared/agents.js';
-import { assertDailyLimit, runAgent, type ChatMessage } from '../server/ai.js';
-import { aiFor } from '../server/claude.js';
+import { assertDailyLimit, type ChatMessage } from '../server/ai.js';
+import { aiFor, runFree } from '../server/claude.js';
+import { groqConnected } from '../server/groq.js';
 import { HttpError } from '../server/env.js';
 import { handle, must, requireOwner } from '../server/http.js';
 import { systemPrompt } from '../server/prompts.js';
@@ -23,7 +24,7 @@ export const POST = handle(async (request) => {
   if (error) throw new Error(error.message);
   if ((count ?? 0) >= MESSAGES_PER_HOUR) throw new HttpError(429, 'That is a lot of messages in one hour. Please wait a little.');
   const run = await aiFor(db, 'jarvis');
-  if (run === runAgent) await assertDailyLimit(db);
+  if (run === runFree && !(await groqConnected(db))) await assertDailyLimit(db);
 
   let id = parsed.data.conversation_id;
   if (id) {

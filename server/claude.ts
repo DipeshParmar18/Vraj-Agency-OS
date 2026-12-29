@@ -1,8 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { aiReady, geminiSince, runAgent, type Runner } from './ai.js';
+import { aiReady, geminiSince, LimitReached, runAgent, type Runner } from './ai.js';
 import { env, hasEnv, HttpError } from './env.js';
+import { groqConnected, runGroq } from './groq.js';
 import { must } from './http.js';
 
 // Claude is billed by use. An agent uses it only when the owner has picked Claude for it,
@@ -25,8 +26,21 @@ export async function aiFor(db: SupabaseClient, agentId: string): Promise<Runner
     if (ai === 'claude' && (await requestsLeft(db)) > 0) return runClaude;
   }
   if (!(await geminiSince(db))) throw new HttpError(503, 'This agent has no AI to use. Choose Claude for it in AI team, and check the daily Claude number in Settings.');
-  return runAgent;
+  return runFree;
 }
+
+/** Gemini, and Groq while Gemini is at its limit. */
+export const runFree: Runner = async (o) => {
+  const started = Date.now(), did: string[] = [];
+  try { return await runAgent({ ...o, onTool: (name, input) => { did.push(name); o.onTool?.(name, input); } }); }
+  catch (e) {
+    if (!(e instanceof LimitReached) || !(await groqConnected(o.db))) throw e;
+    o.onBackup?.();
+    // Groq starts from the beginning, so it hears what was already done.
+    const messages = did.length ? o.messages.map((m, i) => (i < o.messages.length - 1 ? m : { ...m, content: `An earlier try at this stopped part way, after these steps: ${did.join(', ')}. Look at what is already saved first, and do not save or start anything twice.\n\n${m.content}` })) : o.messages;
+    return runGroq({ ...o, messages, timeoutMs: o.timeoutMs - (Date.now() - started) });
+  }
+};
 
 const runClaude: Runner = async (o) => {
   const client = new Anthropic({ apiKey: env('ANTHROPIC_API_KEY') });
@@ -58,7 +72,7 @@ const runClaude: Runner = async (o) => {
         agent_id: o.agentId, client_id: o.clientId ?? null, model: m.model, output_tokens: m.usage.output_tokens,
         input_tokens: m.usage.input_tokens + (m.usage.cache_read_input_tokens ?? 0) + (m.usage.cache_creation_input_tokens ?? 0),
       }).select('id'));
-      for (const b of m.content) if (b.type === 'tool_use') o.onTool?.(b.name);
+      for (const b of m.content) if (b.type === 'tool_use') o.onTool?.(b.name, b.input);
       if (stop === 'tool_use') {
         if (text) o.onText?.('\n\n');
         if ((await requestsLeft(o.db)) <= 0) throw new HttpError(429, 'The team reached its Claude limit for today.');

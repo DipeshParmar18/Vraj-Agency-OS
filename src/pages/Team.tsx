@@ -13,6 +13,7 @@ import { useTeam } from '../lib/team.js';
 import type { AgentSetting, Job, Settings, Skill } from '../lib/types.js';
 import { AgentIcon, attempt, Empty, Field, Form, Head, Loading, Modal, Notice, Panel, Tag, toast, sure } from '../ui/bits.js';
 import { RunAgentForm, TaskForm } from '../ui/forms.js';
+import { RunDetails } from '../ui/RunDetails.js';
 import { JobTag } from './Home.js';
 import { useScorecards } from './Kpis.js';
 
@@ -66,7 +67,7 @@ export function Team() {
           })}</div>
         </section>
       ))}
-      <Panel title="Recent runs">{!jobs.data ? <Loading /> : !jobs.data.length ? <Empty title="No runs yet." /> : <div className="list">{jobs.data.map((j) => <div key={j.id} style={{ alignItems: 'flex-start' }}><AgentIcon id={j.agent_id} /><div className="grow"><b>{agentName(j.agent_id)}, {nameOf(j.client_id)}</b><span className="muted small">{when(j.created_at)}</span>{(j.error || (j.result && j.agent_id !== 'jarvis')) && <p className="small" style={{ marginTop: 4 }}>{j.error || j.result}</p>}</div><JobTag job={j} /></div>)}</div>}</Panel>
+      <Panel title="Recent runs">{!jobs.data ? <Loading /> : !jobs.data.length ? <Empty title="No runs yet." /> : <div className="list">{jobs.data.map((j) => <div key={j.id} style={{ alignItems: 'flex-start' }}><AgentIcon id={j.agent_id} /><div className="grow"><b>{agentName(j.agent_id)}, {nameOf(j.client_id)}</b><span className="muted small">{when(j.created_at)}</span>{(j.error || (j.result && j.agent_id !== 'jarvis')) && <p className="small" style={{ marginTop: 4 }}>{j.error || j.result}</p>}<RunDetails job={j} /></div><JobTag job={j} /></div>)}</div>}</Panel>
       {task && <TaskForm agentId={task} onClose={() => setTask(null)} />}
       {run && <RunAgentForm agentId={run} onClose={() => setRun(null)} />}
       {edit && of(edit.id) && <SetUp agent={edit} setting={of(edit.id)!} claudeOn={claudeOn} onClose={() => setEdit(null)} />}

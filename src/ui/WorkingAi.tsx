@@ -6,10 +6,10 @@ import type { Settings } from '../lib/types.js';
 import { plural } from '../lib/format.js';
 import { attempt, Notice, Panel, toast } from './bits.js';
 
-export interface Links { address: string; working: AppId | null; gemini: 'saved' | 'hosting' | null; apps: { id: string; app: AppId; name: string; created_at: string; last_used_at: string | null }[] }
+export interface Links { address: string; working: AppId | null; gemini: 'saved' | 'hosting' | null; groq: boolean; apps: { id: string; app: AppId; name: string; created_at: string; last_used_at: string | null }[] }
 const at = '2026-12-28T09:00:00Z';
 const sample = async (): Promise<Links> => ({
-  address: 'https://your-app.vercel.app/mcp', working: ((await store.list('settings')) as Settings[])[0].working_app ?? 'claude', gemini: 'saved',
+  address: 'https://your-app.vercel.app/mcp', working: ((await store.list('settings')) as Settings[])[0].working_app ?? 'claude', gemini: 'saved', groq: false,
   apps: [{ id: '1', app: 'claude', name: 'Claude', created_at: at, last_used_at: at }, { id: '2', app: 'chatgpt', name: 'App on your computer', created_at: at, last_used_at: null }],
 });
 export const useLinks = () => useQuery<Links>(['app_links', 'settings'], () => (isDemo ? sample() : serverCall<Links>('connect', 'GET')));

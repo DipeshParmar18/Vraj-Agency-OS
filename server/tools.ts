@@ -72,6 +72,16 @@ function saveDraft(c: ToolContext, clientId: string | null) {
   };
 }
 
+/** Changes a draft from the same run, after the senior check. A draft that the owner has decided on stays as it is. */
+export const improveDraft = (db: SupabaseClient, jobId: string) => tool({
+  name: 'improve_draft', description: 'Replaces one of your drafts from this run with a better version. Send the complete new text.',
+  inputSchema: z.object({ draft_id: uuid, title: draftFields.title, summary: draftFields.summary, content: draftFields.content }),
+  run: async ({ draft_id, ...better }) => {
+    if (!must(await db.from('work_items').update(better).eq('id', draft_id).eq('job_id', jobId).eq('status', 'pending').select('id')).length) throw new Error('That draft is not one of yours from this run, or the owner has already decided on it.');
+    return out({ saved: true });
+  },
+});
+
 /** Tools for an agent working on one client. */
 export function clientTools(c: ToolContext & { client: { id: string; website: string } }) {
   const { db, client } = c;

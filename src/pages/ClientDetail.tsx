@@ -16,6 +16,7 @@ import { addStarterTasks, ClientForm, GoalForm, RunAgentForm, TaskForm } from '.
 import { InsightList } from '../ui/InsightList.js';
 import { TaskBoard } from '../ui/TaskBoard.js';
 import { StatusTag } from './Clients.js';
+import { RunDetails } from '../ui/RunDetails.js';
 import { JobTag } from './Home.js';
 import { SourceList } from './Integrations.js';
 
@@ -155,7 +156,7 @@ function Work({ c }: { c: Full }) {
   return (
     <div className="cols">
       <Panel title="Drafts">{!items.data ? <Loading /> : <WorkList items={items.data} none="No drafts yet." />}</Panel>
-      <Panel title="Runs">{!jobs.data ? <Loading /> : !jobs.data.length ? <Empty title="No runs yet." /> : <div className="list">{jobs.data.map((j) => <div key={j.id} style={{ alignItems: 'flex-start' }}><AgentIcon id={j.agent_id} /><div className="grow"><b>{agentName(j.agent_id)}</b><span className="muted small">{when(j.created_at)}</span>{(j.error || j.result) && <p className="small" style={{ marginTop: 4 }}>{j.error || j.result}</p>}</div><JobTag job={j} /></div>)}</div>}</Panel>
+      <Panel title="Runs">{!jobs.data ? <Loading /> : !jobs.data.length ? <Empty title="No runs yet." /> : <div className="list">{jobs.data.map((j) => <div key={j.id} style={{ alignItems: 'flex-start' }}><AgentIcon id={j.agent_id} /><div className="grow"><b>{agentName(j.agent_id)}</b><span className="muted small">{when(j.created_at)}</span>{(j.error || j.result) && <p className="small" style={{ marginTop: 4 }}>{j.error || j.result}</p>}<RunDetails job={j} /></div><JobTag job={j} /></div>)}</div>}</Panel>
     </div>
   );
 }

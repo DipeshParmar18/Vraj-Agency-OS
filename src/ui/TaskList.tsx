@@ -31,7 +31,7 @@ export function TaskList({ tasks, showClient }: { tasks: Task[]; showClient?: bo
             {late && <Tag tone="bad">Overdue</Tag>}
             {t.status !== 'open' && t.status !== 'done' && <Tag tone={t.status === 'approved' ? 'good' : 'info'}>{stageName(t.status)}</Tag>}
             {t.priority === 'high' && t.status !== 'done' && <Tag tone="warn">High</Tag>}
-            <RunTask task={t} jobs={runs} />
+            <RunTask task={t} jobs={runs} wide />
             <button className="btn plain" onClick={() => setEditing(t)}>Edit</button>
           </div>
         );
