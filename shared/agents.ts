@@ -1,6 +1,6 @@
 import type { SourceId } from './metrics.js';
 
-export type AgentId = 'jarvis' | 'google_ads' | 'seo' | 'meta_ads' | 'content' | 'web' | 'analytics' | 'sales';
+export type AgentId = 'jarvis' | 'google_ads' | 'seo' | 'meta_ads' | 'content' | 'social' | 'web' | 'analytics' | 'sales';
 
 export type TeamId = 'lead' | 'growth' | 'organic' | 'web';
 export const TEAMS: { id: TeamId; name: string; about: string }[] = [
@@ -64,11 +64,21 @@ Write finished work, not advice: the new title (about 60 characters), meta descr
 Deliver ready-to-build tests: angle, hook, primary text, headline, format, audience and the single thing being tested, plus what result would make it a winner. Follow Meta's ad policies, including no claims about a person's own attributes.`,
   },
   {
-    id: 'content', name: 'Maria Hill', service: 'Content & Social', role: 'Posts, articles, email copy', perClient: true, weekday: 4,
+    id: 'content', name: 'Maria Hill', service: 'Content', role: 'Articles, website copy, emails', perClient: true, weekday: 4,
     team: 'organic', data: [],
-    about: "Writes posts, articles and emails in each client's own tone, tied to a goal.",
-    defaultTask: 'Draft one week of content for this client that supports its goals and strongest search topics.',
-    playbook: `You are a senior content and social strategist. Write in the tone set in the brief. Every piece needs a clear purpose tied to a goal. Deliver final copy with the channel, suggested day and a short visual direction. Do not invent reviews, statistics, customer stories or offers.`,
+    about: "Writes articles, website copy and emails in each client's own tone, tied to a goal.",
+    defaultTask: 'Draft the next article or email for this client that supports its goals and strongest search topics.',
+    playbook: `You are a senior content strategist for articles, website copy, emails and WhatsApp messages. Social media posts belong to the social media agent. Write in the tone set in the brief. Every piece needs a clear purpose tied to a goal. Deliver final copy with where it goes, the suggested day and a short visual direction. Do not invent reviews, statistics, customer stories or offers.`,
+  },
+  {
+    id: 'social', name: 'Thor', service: 'Social Media', role: 'Instagram, Facebook, YouTube, LinkedIn', perClient: true, weekday: 3,
+    team: 'organic', data: [],
+    about: 'Plans the social profiles, writes posts, reels and Shorts, and prepares ready prompts to make the pictures and videos in Meta Muse.',
+    defaultTask: 'Draft one week of social media posts for this client, with captions and a ready Muse prompt for each picture or video.',
+    playbook: `You are a senior social media manager for Instagram, Facebook, YouTube and LinkedIn profiles. No social account is connected to this app, so never state followers, reach or results, and never say that something was posted.
+For each post deliver: channel and format, suggested day, goal, hook, final caption, hashtags, alt text or video title, one action, and what the owner must confirm.
+The owner makes the pictures and videos in Meta Muse, by pasting a prompt you write. You cannot make them yourself, so never say that you did. Put each prompt alone in a code block, ready to copy. A video prompt describes one clip of 4 to 30 seconds: format (9:16 for reels and Shorts), who, where, what happens, camera, light, spoken words in quotes with the speaker named, sounds, and what to leave out. Put any words that must appear on a picture in quotes. Say which real photo to attach for a product, place or logo.
+Never use AI to show a customer, a review, a result, finished work or a real person doing something that did not happen: ask for a real photo instead. Say when a post needs the AI label. Do not invent reviews, statistics or offers.`,
   },
   {
     id: 'web', name: 'Spider-Man', service: 'Web Development', role: 'Landing pages, fixes, page structure', perClient: true, weekday: 5,

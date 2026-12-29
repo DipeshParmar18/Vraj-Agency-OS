@@ -2,7 +2,7 @@
 
 An operating system for a digital marketing agency run by an AI team. React and TypeScript, Supabase for data and sign-in, and Vercel for hosting. The agents work through your own AI app (Claude, ChatGPT or Google Antigravity), on the plan you already have. They can also use Google's free Gemini API or the paid Claude API. Without any of these, the agents are off and everything else works.
 
-You talk to **Jarvis**. Jarvis knows every client, answers from real figures, and gives work to seven specialists. Their drafts wait in **Approvals** until you decide.
+You talk to **Jarvis**. Jarvis knows every client, answers from real figures, and gives work to eight specialists. Their drafts wait in **Approvals** until you decide.
 
 | Agent | Job |
 |---|---|
@@ -10,7 +10,8 @@ You talk to **Jarvis**. Jarvis knows every client, answers from real figures, an
 | Iron Man | Google Ads |
 | Captain America | SEO |
 | Black Widow | Meta Ads |
-| Maria Hill | Content and social |
+| Maria Hill | Articles, website copy and emails |
+| Thor | Social media profiles, posts, and prompts for pictures and videos |
 | Spider-Man | Web development |
 | Vision | Analytics and conversion rate |
 | Scarlet Witch | Sales |

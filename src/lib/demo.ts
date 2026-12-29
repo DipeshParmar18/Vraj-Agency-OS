@@ -12,9 +12,9 @@ const id = () => crypto.randomUUID();
 const C = { solar: id(), dental: id(), home: id() };
 
 const clients: Client[] = [
-  { id: C.solar, name: 'Sample Solar Co', industry: 'Solar installation', website: 'https://example.com', status: 'active', contract: 'Retainer', monthly_value: 45000, services: ['google_ads', 'seo', 'content', 'analytics'], brief: 'Goal: more home installation enquiries at under ₹900 each.\nTone: clear and practical, no hype.\nLimits: do not promise exact subsidy amounts.', notes: '', created_at: ago(2000) },
+  { id: C.solar, name: 'Sample Solar Co', industry: 'Solar installation', website: 'https://example.com', status: 'active', contract: 'Retainer', monthly_value: 45000, services: ['google_ads', 'seo', 'social', 'analytics'], brief: 'Goal: more home installation enquiries at under ₹900 each.\nTone: clear and practical, no hype.\nLimits: do not promise exact subsidy amounts.', notes: '', created_at: ago(2000) },
   { id: C.dental, name: 'Sample Dental Clinic', industry: 'Healthcare', website: 'https://example.org', status: 'active', contract: 'Retainer', monthly_value: 30000, services: ['google_ads', 'seo', 'web'], brief: 'Goal: more appointment bookings for implants and aligners.\nTone: calm and reassuring.', notes: '', created_at: ago(1500) },
-  { id: C.home, name: 'Sample Furniture Store', industry: 'Home and living', website: 'https://example.net', status: 'onboarding', contract: 'Project', monthly_value: 25000, services: ['meta_ads', 'web', 'content'], brief: '', notes: '', created_at: ago(200) },
+  { id: C.home, name: 'Sample Furniture Store', industry: 'Home and living', website: 'https://example.net', status: 'onboarding', contract: 'Project', monthly_value: 25000, services: ['meta_ads', 'web', 'social'], brief: '', notes: '', created_at: ago(200) },
 ];
 const goals: Goal[] = [
   { id: id(), client_id: C.solar, source: 'google_ads', metric: 'conversions', target: 120 },
@@ -27,7 +27,7 @@ const tasks: Task[] = [
   { client_id: C.home, title: 'Write the client brief', agent_id: null, status: 'open', priority: 'high', due_date: daysAgo(-2) },
   { client_id: null, title: 'Follow up on the interior design proposal', agent_id: 'sales', status: 'open', priority: 'medium', due_date: daysAgo(-1) },
   { client_id: C.solar, title: 'Connect Microsoft Clarity', agent_id: 'analytics', status: 'done', priority: 'low', due_date: daysAgo(1), done_at: ago(40) },
-  { client_id: C.solar, title: 'Plan the first week of posts', agent_id: 'content', status: 'review', priority: 'medium', due_date: daysAgo(-3) },
+  { client_id: C.solar, title: 'Plan the first week of posts', agent_id: 'social', status: 'review', priority: 'medium', due_date: daysAgo(-3) },
   { client_id: C.solar, title: 'Fix titles on the rooftop solar pages', agent_id: 'seo', status: 'approved', priority: 'medium', due_date: daysAgo(-4) },
   { client_id: C.dental, title: 'Review search terms and wasted spend', agent_id: 'google_ads', status: 'review', priority: 'high', due_date: daysAgo(-1) },
   { client_id: C.dental, title: 'Improve the appointment page', agent_id: 'web', status: 'in_progress', priority: 'medium', due_date: daysAgo(-6) },
@@ -47,9 +47,9 @@ const work: WorkItem[] = [
   { agent_id: 'seo', client_id: C.dental, category: 'Title and meta', title: 'Rewrite the title and description on the implants page', impact: 4, effort: 1, status: 'pending', created_at: ago(6),
     summary: 'The page sits at position 5.2 with a 1.1% click-through rate. The current title is cut off in search results.',
     content: '**Title**\n\nDental Implants: Cost, Steps and Recovery Time\n\n**Meta description**\n\nSee what dental implants cost, how each visit works and how long healing takes. Book a consultation to get a clear plan before you decide.\n\n**Why this version**\n\n- Leads with the words people search for\n- Answers the three questions that appear most in the queries for this page' },
-  { agent_id: 'content', client_id: C.solar, category: 'Social posts', title: 'Five posts for next week: monsoon readiness', impact: 3, effort: 2, status: 'pending', created_at: ago(20),
+  { agent_id: 'social', client_id: C.solar, category: 'Social posts', title: 'Five posts for next week: monsoon readiness', impact: 3, effort: 2, status: 'pending', created_at: ago(20),
     summary: 'Built around questions that already bring search traffic. No subsidy amounts are quoted, as the brief asks.',
-    content: '### Monday, Instagram\n\nDo panels still work on cloudy days? Yes, at a lower output. Here is what to expect from June to September.\n\n*Visual: a rooftop under grey cloud, with one line of text.*\n\n### Wednesday, Facebook\n\nThree checks to make before the rain: mounting bolts, cable entry points and the inverter vent.' },
+    content: '### Monday, Instagram\n\nDo panels still work on cloudy days? Yes, at a lower output. Here is what to expect from June to September.\n\n**Picture prompt for Muse**\n\n```\nPhotorealistic picture, 3:4 upright. A flat home rooftop in an Indian city with a neat row of solar panels under a grey monsoon sky, wet floor, soft daylight. Camera at eye level. Empty sky in the top third with the words "Cloudy day. Still working." in large white letters. No people, no logos, no other text.\n```\n\nAdd the AI label when you post it, because it looks like a real photo.\n\n### Wednesday, Facebook\n\nThree checks to make before the rain: mounting bolts, cable entry points and the inverter vent.' },
   { agent_id: 'sales', client_id: null, category: 'Follow-up email', title: 'Follow-up for the interior design studio', impact: 4, effort: 1, status: 'approved', decided_at: ago(20), created_at: ago(28),
     summary: 'The proposal went out four days ago. This note answers the timeline question they raised.', content: 'Hi,\n\nYou asked whether the site can be live before your launch. Yes, if we agree the page list this week.\n\nShall we fix a 20 minute call to settle it?' },
   { agent_id: 'google_ads', client_id: C.solar, category: 'Ad copy', title: 'New headlines for the Residential campaign', impact: 4, effort: 1, status: 'applied', decided_at: ago(90), created_at: ago(120), summary: 'Three headlines built on the searches that convert best.', content: '- Home Solar in 3 Clear Steps\n- See Your Roof Plan First\n- Solar Quote Within 2 Days' },
