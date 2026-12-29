@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
-import { env, hasEnv, HttpError } from './env.js';
+import { decrypt, derive, encrypt } from './crypto.js';
+import { hasEnv, HttpError } from './env.js';
 import { must } from './http.js';
 
 // Google's free plan allows far more requests a day on Flash-Lite than on the larger Flash models.
@@ -9,8 +10,42 @@ export const MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite'
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 const USED_UP = "Today's free AI requests are used up. They start again at midnight Pacific time, which is 12:30 or 1:30 PM in India.";
 
-/** False while no AI is connected. The rest of the app works without one. */
-export const aiReady = () => hasEnv('GEMINI_API_KEY') || hasEnv('ANTHROPIC_API_KEY');
+// The key that the owner pasted in Integrations is locked with a key made from the Supabase one, so it needs no other setting.
+// If the Supabase key is ever replaced, the owner pastes the Gemini key again.
+const lock = () => derive('saved-ai-key');
+const savedKey = async (db: SupabaseClient) => must(await db.from('ai_keys').select('ciphertext, created_at').eq('id', 'gemini').limit(1))[0] as { ciphertext: string; created_at: string } | undefined;
+
+/** The Gemini key from the hosting settings, or the one that the owner pasted. */
+async function geminiKey(db: SupabaseClient): Promise<string | null> {
+  if (hasEnv('GEMINI_API_KEY')) return process.env.GEMINI_API_KEY!.trim();
+  const saved = await savedKey(db);
+  if (!saved) return null;
+  try { return decrypt(saved.ciphertext, 'gemini', lock()); }
+  catch { throw new HttpError(503, 'The saved Gemini key can no longer be read. Paste it again in Integrations.'); }
+}
+/** When Gemini was connected, or null when it has no key. */
+export async function geminiSince(db: SupabaseClient): Promise<string | null> {
+  if (hasEnv('GEMINI_API_KEY')) return new Date(0).toISOString();
+  return (await savedKey(db))?.created_at ?? null;
+}
+/** Tries the key with one small request, then saves it. */
+export async function saveGeminiKey(db: SupabaseClient, key: string) {
+  const res = await fetch(`${API}/${MODEL}:generateContent`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(30_000),
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Reply with OK.' }] }] }),
+  });
+  // A busy service or a used-up day says nothing against the key.
+  if (!res.ok && res.status !== 429 && res.status !== 503) {
+    console.error('gemini key', res.status, (await res.text()).slice(0, 300));
+    throw new HttpError(400, 'Google did not accept this key. Copy the whole key from Google AI Studio, and paste it again.');
+  }
+  await removeGeminiKey(db);
+  must(await db.from('ai_keys').insert({ id: 'gemini', ciphertext: encrypt(key, 'gemini', lock()) }).select('id'));
+}
+export const removeGeminiKey = async (db: SupabaseClient) => { must(await db.from('ai_keys').delete().eq('id', 'gemini').select('id')); };
+
+/** False while the agents have no AI inside this app. The rest of the app works without one. */
+export const aiReady = async (db: SupabaseClient) => hasEnv('ANTHROPIC_API_KEY') || Boolean(await geminiSince(db));
 
 /** Something an agent can do. The input is checked against the schema before it runs. */
 export interface Tool { name: string; description: string; inputSchema: z.ZodType; run: (input: any) => Promise<string> }
@@ -53,10 +88,10 @@ async function* readEvents(res: Response): AsyncGenerator<Chunk> {
 }
 
 /** Sends one request. Waits and tries again when Google asks for a short pause. */
-async function send(body: object, signal: AbortSignal, deadline: number): Promise<Response> {
+async function send(key: string, body: object, signal: AbortSignal, deadline: number): Promise<Response> {
   for (let attempt = 1; ; attempt++) {
     const res = await fetch(`${API}/${MODEL}:streamGenerateContent?alt=sse`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env('GEMINI_API_KEY') }, body: JSON.stringify(body), signal,
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal,
     });
     if (res.ok) return res;
     const text = await res.text();
@@ -66,7 +101,7 @@ async function send(body: object, signal: AbortSignal, deadline: number): Promis
     if (busy && attempt < 6 && Date.now() + wait < deadline) { await sleep(wait, undefined, { signal }); continue; }
     if (busy) throw new HttpError(429, 'The free AI service is busy right now. Try again in a minute.');
     console.error('gemini', res.status, text.slice(0, 1000));
-    if (res.status === 401 || res.status === 403 || /API_KEY_INVALID/.test(text)) throw new HttpError(503, 'Google did not accept the AI key. Check GEMINI_API_KEY in your hosting settings.');
+    if (res.status === 401 || res.status === 403 || /API_KEY_INVALID/.test(text)) throw new HttpError(503, 'Google did not accept the Gemini key. Paste a new one in Integrations, or check GEMINI_API_KEY if you set it in your hosting settings.');
     throw new HttpError(502, `The AI service returned an error (status ${res.status}). Please try again.`);
   }
 }
@@ -92,12 +127,14 @@ export async function runAgent(o: RunOptions): Promise<string> {
   const deadline = Date.now() + o.timeoutMs;
   const limit = AbortSignal.timeout(o.timeoutMs);
   const signal = o.signal ? AbortSignal.any([limit, o.signal]) : limit;
+  const key = await geminiKey(o.db);
+  if (!key) throw new HttpError(503, 'Gemini is not connected. Paste your free key in Integrations.');
   const contents: { role: 'user' | 'model'; parts: Part[] }[] = o.messages.map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] }));
   const tools = [{ functionDeclarations: o.tools.map(declare) }];
   try {
     for (let turn = 0; turn < o.maxTurns; turn++) {
       await assertDailyLimit(o.db);
-      const res = await send({ systemInstruction: { parts: [{ text: o.system }] }, contents, tools }, signal, deadline);
+      const res = await send(key, { systemInstruction: { parts: [{ text: o.system }] }, contents, tools }, signal, deadline);
       const parts: Part[] = [];
       let text = '', finish = '', usage: Chunk['usageMetadata'];
       for await (const c of readEvents(res)) {

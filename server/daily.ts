@@ -25,7 +25,7 @@ export async function runDaily(db: SupabaseClient, syncForMs = 200_000) {
 
   const cfg = must(settings);
   let queued = 0;
-  if (cfg.schedules_enabled && aiReady()) {
+  if (cfg.schedules_enabled && await aiReady(db)) {
     const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: cfg.timezone }).format(new Date()));
     // Jarvis goes last so the briefing can mention what the others are doing.
     for (const agent of [...AGENTS.slice(1), AGENTS[0]]) {

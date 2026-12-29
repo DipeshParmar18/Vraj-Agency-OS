@@ -308,3 +308,10 @@ dialog .in { padding: 14px 22px 22px; }
 .howto li > span:first-child { display: block; }
 .copyable { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .copyable code { padding: 7px 11px; border-radius: 8px; background: var(--sunken); border: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; }
+
+/* The choice of the AI app that does the work */
+.working { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.working > * { display: grid; gap: 2px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.working > * > span { font-size: 13px; color: var(--muted); }
+.working > :hover { background: var(--sunken); }
+.working > [aria-pressed='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }

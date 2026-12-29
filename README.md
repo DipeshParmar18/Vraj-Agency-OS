@@ -83,18 +83,25 @@ In Clarity, open the client's project, then **Settings, Data Export, Generate ne
 
 ## Claude, ChatGPT or Gemini
 
-This is the way to run the agents without an AI key. In the app, open **Integrations, AI apps**, pick an app and follow its steps. You can connect more than one.
+In the app, open **Integrations, Connect your AI**, pick one and follow its steps. You can connect more than one. Claude, ChatGPT and Antigravity are apps on your own plan and need no AI key. Gemini works inside this app on your own free key.
 
 | App | What is allowed (checked 29 December 2026) |
 |---|---|
 | Claude | Every plan. The free plan allows [one custom connector](https://claude.com/docs/connectors/custom/remote-mcp) |
 | ChatGPT | The [computer app](https://learn.chatgpt.com/docs/extend/mcp?surface=desktop), in Codex. On the website, OpenAI lists only [Business, Enterprise and Edu](https://help.openai.com/en/articles/12584461) |
+| Gemini, inside this app | A free key from [Google AI Studio](https://aistudio.google.com/api-keys). [India is supported](https://ai.google.dev/gemini-api/docs/available-regions). Keep billing off in that Google project. On the free plan, Google may use and review [what is sent](https://ai.google.dev/gemini-api/terms) |
 | Gemini app | [Only in the US](https://support.google.com/gemini/answer/17209137), so it is not offered here |
 | Google Antigravity | A [free Google app](https://antigravity.google/pricing) that runs on Gemini, with a weekly limit |
 
 **One setup.** On Windows, **Download setup for Windows** in Integrations gives a small file that adds the address to the ChatGPT app (`~/.codex/config.toml`) and Antigravity (`~/.gemini/config/mcp_config.json`), and opens Claude's form already filled in. It is written by `shared/setup-file.ts`. It downloads nothing, holds no key, and keeps a copy of any settings file it changes. You still press **Allow** once in each app.
 
-Then give an agent a task in the app, and type **Do my open agency tasks** in a new chat. The AI reads the task, takes on that agent's brief and skills, does the work, and moves the task to **Review**. Drafts wait in **Approvals**. Work starts only when you ask, and counts towards your plan's limits in that app. The daily schedule and the Jarvis chat page still need an AI key.
+**Run.** Each task that is given to an agent has a **Run** button, on the board and in the list. It starts that agent here in the app, on the Gemini key.
+
+**Switch any time.** **Working AI**, in **Tasks** and in **Integrations**, chooses which connected app does the agents' work. Only that app can start tasks; another app is told who was chosen, and can only finish what it already started. Until you choose, the app connected last does the work. **Start work** opens the Claude or ChatGPT computer app with the words typed in. With Gemini, it starts every task in **To do** that is given to an agent, right in this app; each task moves to **Review**, or back to **To do** if the run fails. Antigravity has no such link, so you copy them.
+
+Then give an agent a task in the app, and type **Do my open agency tasks** in a new chat. The AI reads the task, takes on that agent's brief and skills, does the work, and moves the task to **Review**. Drafts wait in **Approvals**. Work starts only when you ask, and counts towards your plan's limits in that app. The daily schedule and the Jarvis chat page need the Gemini key or another AI key.
+
+The pasted Gemini key is tested with one small request, then saved encrypted with a key made from `SUPABASE_SECRET_KEY`. It never goes back to a browser. If you replace the Supabase key, paste the Gemini key again. `GEMINI_API_KEY` in your hosting settings also works, and is used first.
 
 How it works: `/mcp` is a remote MCP server with OAuth sign-in. Your password here and your account there are never shared. Disconnect an app in **Integrations** at any time.
 

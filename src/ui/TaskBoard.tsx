@@ -7,6 +7,7 @@ import { refresh, store } from '../lib/store.js';
 import { useTeam } from '../lib/team.js';
 import type { Task } from '../lib/types.js';
 import { AgentIcon, attempt, Tag } from './bits.js';
+import { RunTask, useRuns } from './RunTask.js';
 import { TaskForm } from './forms.js';
 import { byUrgency } from './TaskList.js';
 
@@ -19,6 +20,7 @@ export function TaskBoard({ tasks, showClient, clientId }: { tasks: Task[]; show
   const { agentName } = useTeam();
   const [editing, setEditing] = useState<Task | null>(null);
   const [adding, setAdding] = useState(false);
+  const runs = useRuns();
   const [over, setOver] = useState<TaskStage | null>(null);
   const drop = (e: DragEvent, stage: TaskStage) => {
     e.preventDefault(); setOver(null);
@@ -42,6 +44,7 @@ export function TaskBoard({ tasks, showClient, clientId }: { tasks: Task[]; show
                   <div className="row small">{t.due_date && <span className={late ? 'down' : 'muted'}>{late ? 'Late, ' : ''}{day(t.due_date)}</span>}{t.priority === 'high' && t.status !== 'done' && <Tag tone="warn">High</Tag>}</div>
                   <div className="row between by"><span className="row small">{t.agent_id ? <><AgentIcon id={t.agent_id} />{agentName(t.agent_id)}</> : 'You'}</span>
                     {next && <button className="btn plain icon" title={`Move to ${next.name}`} aria-label={`Move "${t.title}" to ${next.name}`} onClick={() => moveTask(t.id, next.id)}><ArrowRight size={17} /></button>}</div>
+                  <RunTask task={t} jobs={runs} />
                 </article>
               );
             })}

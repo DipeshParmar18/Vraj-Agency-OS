@@ -186,4 +186,38 @@ describe('working through an AI app', () => {
     await use('finish_work', { work_id: more.id, summary: 'Finished it.', completed: true });
     expect((await as(pg, server, 'select status from tasks where id = $1', [t.id]))[0].status).toBe('done');
   });
+
+  it('starts work only in the app that the owner chose', async () => {
+    const connect = async (back: string) => {
+      const { client_id } = (await call('/oauth/register', { redirect_uris: [back] })).body;
+      const { url } = (await call('/api/connect', request(client_id, { redirect_uri: back }), { cookie })).body;
+      return (await open((await swap({ grant_type: 'authorization_code', client_id, code: new URL(url).searchParams.get('code')!, code_verifier: verifier, redirect_uri: back })).body.access_token)).use;
+    };
+    const working = async () => (await call('/api/connect', undefined, { cookie })).body.working;
+    const choose = (app: string) => as(pg, server, 'update settings set working_app = $1', [app]);
+    const lead = { agent_id: 'sales', instruction: 'Find leads' };
+    expect(await working()).toBe('claude');
+    const begun = await start(lead);
+
+    const chatgpt = await connect('http://127.0.0.1:5000/callback');
+    expect(await working()).toBe('chatgpt'); // nothing was chosen, so the newest works
+    expect((await chatgpt('start_work', lead)).error).toBe(false);
+    const no = await use('start_work', lead);
+    expect(no).toMatchObject({ error: true, text: expect.stringContaining('chose ChatGPT') });
+    expect(JSON.parse((await use('list_tasks')).text).note).toContain('ChatGPT');
+    expect((await use('finish_work', { work_id: begun.id, summary: 'Started before the switch.', completed: true })).error).toBe(false);
+
+    await choose('claude');
+    expect(await working()).toBe('claude');
+    expect((await start(lead)).error).toBe(false);
+    expect((await chatgpt('start_work', lead)).text).toContain('chose Claude');
+    expect(JSON.parse((await use('list_tasks')).text).note).toBeUndefined();
+
+    await choose('antigravity'); // not connected, so the newest connected app works
+    expect(await working()).toBe('chatgpt');
+    const antigravity = await connect('https://antigravity.google/oauth-callback');
+    expect(await working()).toBe('antigravity');
+    expect((await antigravity('start_work', lead)).error).toBe(false);
+    await expect(choose('other')).rejects.toThrow();
+  });
 });

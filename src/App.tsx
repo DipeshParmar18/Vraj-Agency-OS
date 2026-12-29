@@ -79,8 +79,8 @@ function Shell() {
   const busy = jobs.data?.some((j) => j.status === 'queued' || j.status === 'running');
   useEffect(() => {
     if (!busy) return;
-    const t = setInterval(() => { if (!document.hidden) refresh('agent_jobs', 'work_items', 'leads'); }, 6000);
-    return () => clearInterval(t);
+    const t = setInterval(() => { if (!document.hidden) refresh('agent_jobs', 'work_items', 'leads', 'tasks'); }, 6000);
+    return () => { clearInterval(t); refresh('work_items', 'leads', 'tasks'); };
   }, [busy]);
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [pathname]);
 
@@ -122,7 +122,7 @@ function Shell() {
             ))}
           </div>
           <div className="foot">
-            {!ai && (app ? <p className="off on"><b>AI team is ready</b>Start work in your AI app.</p> : <Link to="/integrations" className="off"><b>AI team is off</b>Connect Claude, ChatGPT or Gemini.</Link>)}
+            {!ai && (app ? <Link to="/tasks" className="off on"><b>AI team is ready</b>Start work or switch the AI.</Link> : <Link to="/integrations" className="off"><b>AI team is off</b>Connect Claude, ChatGPT or Gemini.</Link>)}
             <div className="me">
               <span className="initials" aria-hidden>{(email[0] ?? 'V').toUpperCase()}</span>
               <div><b>Owner</b><span title={email}>{email || 'Signed in'}</span></div>

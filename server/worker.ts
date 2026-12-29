@@ -10,7 +10,7 @@ import { clientTools, jarvisTools, salesTools } from './tools.js';
 interface Job { id: string; agent_id: string; client_id: string | null; instruction: string }
 
 /** Adds work to the queue. The caller then calls kickWorker(). */
-export async function enqueue(db: SupabaseClient, job: { agent_id: string; client_id: string | null; instruction?: string; trigger: 'owner' | 'jarvis' | 'schedule' | 'revision' }): Promise<string> {
+export async function enqueue(db: SupabaseClient, job: { agent_id: string; client_id: string | null; instruction?: string; task_id?: string; trigger: 'owner' | 'jarvis' | 'schedule' | 'revision' }): Promise<string> {
   const agent = agentById(job.agent_id);
   if (!agent) throw new HttpError(400, 'Unknown agent.');
   if (agent.perClient && !job.client_id) throw new HttpError(400, 'Choose a client for this agent.');
@@ -21,6 +21,34 @@ export async function enqueue(db: SupabaseClient, job: { agent_id: string; clien
   if (error) throw new Error(error.message);
   if ((count ?? 0) >= 100) throw new HttpError(429, 'The AI team already has 100 jobs waiting. Let it catch up first.');
   return must(await db.from('agent_jobs').insert(job).select('id').single()).id;
+}
+
+export const taskText = (t: { title: string; details: string }) => [t.title, t.details !== t.title && t.details].filter(Boolean).join('\n');
+
+/** Gives one task to its agent, which works on it here in the app. */
+export async function runTask(db: SupabaseClient, id: string): Promise<string> {
+  const t = must(await db.from('tasks').select('id, title, details, agent_id, client_id, status').eq('id', id).limit(1))[0];
+  if (!t) throw new HttpError(404, 'That task was not found.');
+  if (!t.agent_id) throw new HttpError(400, 'Give this task to an agent first.');
+  if (t.status !== 'open' && t.status !== 'in_progress') throw new HttpError(409, 'Move this task back to To do first.');
+  const agent = agentById(t.agent_id);
+  if (agent?.perClient && !t.client_id) throw new HttpError(400, `Choose a client for this task. ${agent.name} works for one client at a time.`);
+  let job: string;
+  try { job = await enqueue(db, { agent_id: t.agent_id, client_id: agent?.perClient ? t.client_id : null, instruction: taskText(t), task_id: t.id, trigger: 'owner' }); }
+  catch (e) { throw e instanceof Error && e.message.includes('agent_jobs_one_per_task') ? new HttpError(409, 'An agent is already working on this task.') : e; }
+  must(await db.from('tasks').update({ status: 'in_progress' }).eq('id', t.id).eq('status', 'open').select('id'));
+  return job;
+}
+
+/** Runs every task in To do that belongs to an agent. Says which ones could not start, and why. */
+export async function startTasks(db: SupabaseClient): Promise<{ started: number; skipped: { title: string; reason: string }[] }> {
+  const tasks = must(await db.from('tasks').select('id, title, agent_id').eq('status', 'open').order('created_at').limit(200)).filter((t) => t.agent_id);
+  const skipped: { title: string; reason: string }[] = [];
+  for (const t of tasks) {
+    try { await runTask(db, t.id); }
+    catch (e) { if (!(e instanceof HttpError)) throw e; skipped.push({ title: t.title, reason: e.message }); }
+  }
+  return { started: tasks.length - skipped.length, skipped };
 }
 
 async function runJob(db: SupabaseClient, job: Job, timeoutMs: number) {
