@@ -1,6 +1,6 @@
 # Vraj Digital Marketing Ai Agency
 
-An operating system for a digital marketing agency run by an AI team. React and TypeScript, Supabase for data and sign-in, and Vercel for hosting. The agents work through your own Claude app, on the Claude plan you already have. They can also use Google's free Gemini API or the paid Claude API. Without any of these, the agents are off and everything else works.
+An operating system for a digital marketing agency run by an AI team. React and TypeScript, Supabase for data and sign-in, and Vercel for hosting. The agents work through your own AI app (Claude, ChatGPT or Google Antigravity), on the plan you already have. They can also use Google's free Gemini API or the paid Claude API. Without any of these, the agents are off and everything else works.
 
 You talk to **Jarvis**. Jarvis knows every client, answers from real figures, and gives work to seven specialists. Their drafts wait in **Approvals** until you decide.
 
@@ -81,20 +81,20 @@ One Google sign-in covers all three. Use the Google account that has access to y
 
 In Clarity, open the client's project, then **Settings, Data Export, Generate new API token**. Paste it in the client's **Data sources** tab. Clarity shares only the last 1 to 3 days and allows 10 requests a day, so history builds up from the day you connect.
 
-## The Claude app
+## Claude, ChatGPT or Gemini
 
-This is the way to run the agents without an AI key.
+This is the way to run the agents without an AI key. In the app, open **Integrations, AI apps**, pick an app and follow its steps. You can connect more than one.
 
-1. In the app, open **Integrations** and copy the address under **Claude app**.
-2. In Claude, open [Connectors](https://claude.ai/customize/connectors), choose **Add**, then **Add custom connector**, and paste the address. The free Claude plan allows one custom connector.
-3. Press **Connect**, then **Allow** on the page that opens.
-4. Give an agent a task in the app. Then type **Do my open agency tasks** in a new Claude chat.
+| App | What is allowed (checked 29 December 2026) |
+|---|---|
+| Claude | Every plan. The free plan allows [one custom connector](https://claude.com/docs/connectors/custom/remote-mcp) |
+| ChatGPT | The [computer app](https://learn.chatgpt.com/docs/extend/mcp?surface=desktop), in Codex. On the website, OpenAI lists only [Business, Enterprise and Edu](https://help.openai.com/en/articles/12584461) |
+| Gemini app | [Only in the US](https://support.google.com/gemini/answer/17209137), so it is not offered here |
+| Google Antigravity | A [free Google app](https://antigravity.google/pricing) that runs on Gemini, with a weekly limit |
 
-Claude reads the task, takes on that agent's brief and skills, does the work, and moves the task to **Review**. Drafts wait in **Approvals**. The work counts towards your Claude plan's own limits, and starts only when you ask in Claude. The daily schedule and the Jarvis chat page still need an AI key.
+Then give an agent a task in the app, and type **Do my open agency tasks** in a new chat. The AI reads the task, takes on that agent's brief and skills, does the work, and moves the task to **Review**. Drafts wait in **Approvals**. Work starts only when you ask, and counts towards your plan's limits in that app. The daily schedule and the Jarvis chat page still need an AI key.
 
-ChatGPT can use the same address if your ChatGPT plan allows custom connectors. This has not been tested.
-
-How it works: `/mcp` is a [remote MCP server](https://claude.com/docs/connectors/building) with OAuth sign-in. The app never sees your Claude account, and Claude never sees your password here. Disconnect it in **Integrations** at any time.
+How it works: `/mcp` is a remote MCP server with OAuth sign-in. Your password here and your account there are never shared. Disconnect an app in **Integrations** at any time.
 
 ## Skills
 
@@ -153,7 +153,7 @@ Meta Ads has no data connection yet. That agent works from the brief and the web
 - **The browser never reaches the database.** Every request goes through the server. Supabase's public keys can read nothing.
 - **Keys stay on the server.** Google and Clarity tokens are encrypted with AES-256-GCM, and the app never sends them to a browser.
 - **Agents are contained.** An agent working on one client cannot reach another client. Text from web pages and leads is treated as material, never as instructions. The page reader refuses private network addresses.
-- **Connected apps.** Only Claude and ChatGPT can be connected, and only by the signed-in owner. Keys last an hour, renew themselves, and are saved only as fingerprints. A new password disconnects every app. A connected app cannot approve, send, or change invoices or settings.
+- **Connected apps.** Only Claude, ChatGPT, Google Antigravity and programs on the owner's own computer can be connected, and only after the signed-in owner presses Allow. Keys last an hour, renew themselves, and are saved only as fingerprints. A new password disconnects every app. A connected app cannot approve, send, or change invoices or settings.
 - **Activity log.** Changes to clients, leads, drafts, agents, skills, connections and settings are recorded, and the app cannot edit the log.
 
 If a key leaks, replace it at its source, update your hosting settings, and deploy again.

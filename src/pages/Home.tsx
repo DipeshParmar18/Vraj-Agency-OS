@@ -50,7 +50,7 @@ export function Home() {
             <div className="row small muted">{briefing?.finished_at && when(briefing.finished_at)}
               <button className="btn plain" disabled={writing || !ai} onClick={() => attempt(async () => { await api('agents', { agent_id: 'jarvis', client_id: null, instruction: '' }); refresh('agent_jobs'); }, `${chief} is writing a new briefing`)}><RefreshCw size={15} aria-hidden />{writing ? 'Writing' : 'New briefing'}</button>
             </div></div>
-          {briefing ? <Markdown text={briefing.result} /> : <p className="muted">{ai ? 'No briefing yet. Add your first client and connect its data, then ask for one.' : app ? `Ask for a briefing from ${chief} in your Claude app.` : `${chief} can write briefings and answer questions once your Claude app is connected.`}</p>}
+          {briefing ? <Markdown text={briefing.result} /> : <p className="muted">{ai ? 'No briefing yet. Add your first client and connect its data, then ask for one.' : app ? `Ask for a briefing from ${chief} in your AI app.` : `${chief} can write briefings and answer questions once an AI app is connected.`}</p>}
         </div>
         <form className="composer" style={{ maxWidth: 'none' }} onSubmit={submit}>
           <input aria-label={`Ask ${chief}`} placeholder={`Ask ${chief} anything about your agency`} disabled={!ai} value={ask} onChange={(e) => setAsk(e.target.value)} />

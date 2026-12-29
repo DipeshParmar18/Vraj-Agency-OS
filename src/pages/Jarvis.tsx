@@ -96,8 +96,8 @@ export function Jarvis() {
         </div>
         <div className="log"><div aria-live="polite">
           {!lines.length && !doing && (
-            <div className="hello stack"><span className="orb" aria-hidden /><h2 style={{ fontSize: 22 }}>{ai ? 'What should the team work on?' : app ? `Talk to ${name} in Claude` : `${name} is off for now`}</h2>
-              {!ai && <p className="muted">{app ? 'This chat needs an AI key. Your Claude app can do the same: ask it about your clients, tasks and results there.' : <><Link to="/integrations">Connect your Claude app</Link> to talk about your clients, tasks and results there.</>}</p>}
+            <div className="hello stack"><span className="orb" aria-hidden /><h2 style={{ fontSize: 22 }}>{ai ? 'What should the team work on?' : app ? `Talk to ${name} in your AI app` : `${name} is off for now`}</h2>
+              {!ai && <p className="muted">{app ? 'This chat needs an AI key. Your AI app can do the same: ask it about your clients, tasks and results there.' : <><Link to="/integrations">Connect an AI app</Link> to talk about your clients, tasks and results there.</>}</p>}
               <div className="row" style={{ justifyContent: 'center', maxWidth: 620 }}>{ai && STARTERS.map((s) => <button key={s} className="btn" style={{ whiteSpace: 'normal' }} onClick={() => send(s)}>{s}</button>)}</div></div>
           )}
           {lines.map((l, i) => l.role === 'user' ? <div key={i} className="msg user">{l.content}</div> : <div key={i} className="msg assistant"><span className="orb sm" aria-hidden /><Markdown text={l.content} /></div>)}

@@ -42,7 +42,7 @@ export function Team() {
       <Head title="Agents" actions={ai && used.data != null && <div style={{ width: 280 }} className="stack"><div className="row between small"><span className="muted">Free AI requests today</span><b className="num">{spent} of {limit}</b></div><div className="bar"><i className={spent >= limit ? 'bad' : spent > limit * 0.8 ? 'warn' : 'good'} style={{ width: `${limit ? Math.min(100, (spent / limit) * 100) : 100}%` }} /></div></div>}>
         {agentName('jarvis')} runs the team. Each agent has one job, and nothing goes live without you.
       </Head>
-      {!ai && <Notice>{app ? <>The agents work through your Claude app. Assign tasks here, then open Claude and type <b>{START_WORDS}</b>.</> : <>Agents cannot start work yet. <Link to="/integrations">Connect your Claude app</Link>. You can already set them up and assign tasks.</>}</Notice>}
+      {!ai && <Notice>{app ? <>The agents work through your AI app. Assign tasks here, then open that app and type <b>{START_WORDS}</b>.</> : <>Agents cannot start work yet. <Link to="/integrations">Connect an AI app</Link>. You can already set them up and assign tasks.</>}</Notice>}
       {TEAMS.map((t) => (
         <section key={t.id} className="stack" aria-label={t.name}>
           <div className="teamhead"><h2>{t.name}</h2><span className="muted small">{t.about}</span></div>

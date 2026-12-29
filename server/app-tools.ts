@@ -8,7 +8,7 @@ import { systemPrompt } from './prompts.js';
 import { clientTools, jarvisTools, salesTools, type SearchMemory } from './tools.js';
 import type { Tool } from './ai.js';
 
-// What the owner's Claude app can use. It is the same set of tools the agents have on the server, so the same limits
+// What the owner's own AI app can use. It is the same set of tools the agents have on the server, so the same limits
 // hold: agents only draft, and approving, sending, invoices and settings stay with the owner in the app.
 
 const INSTRUCTIONS = `This is the owner's agency app. Its AI team is a set of specialists with their own briefs and skills, and you do their work.
@@ -100,7 +100,7 @@ const listTasks = async (db: SupabaseClient) => {
   return JSON.stringify({ open: rows.filter((t) => t.status === 'open' || t.status === 'in_progress'), waiting_for_owner: rows.filter((t) => t.status === 'review').slice(0, 20), finished: rows.filter((t) => t.status === 'approved' || t.status === 'done').slice(0, 10) });
 };
 
-/** The server that the Claude app talks to. A new one is made for each request. */
+/** The server that the AI app talks to. A new one is made for each request. */
 export function appServer(db: SupabaseClient): McpServer {
   const server = new McpServer({ name: 'vraj-agency', title: 'Vraj Agency', version: '1.0.0' }, { instructions: INSTRUCTIONS });
   const add = (name: string, title: string, description: string, inputSchema: z.ZodType, readOnly: boolean, run: (input: any) => Promise<string>) =>
@@ -110,7 +110,7 @@ export function appServer(db: SupabaseClient): McpServer {
     });
   const titled = (name: string) => name[0].toUpperCase() + name.slice(1).replaceAll('_', ' ');
 
-  add('list_tasks', 'List tasks', 'Tasks in the agency app with the agent each one is given to: open, waiting for the owner, and recently finished.', z.object({}), true, () => listTasks(db));
+  add('list_tasks', 'List tasks', 'Start here when the owner asks for their agency tasks. Lists the tasks in the agency app with the agent each one is given to: open, waiting for the owner, and recently finished.', z.object({}), true, () => listTasks(db));
   add('start_work', 'Start work', `Starts one piece of work as one specialist, and returns a work_id with the brief and skills to follow. Give a task_id, or an agent_id with an instruction. Start a finished task again only when the owner asks for it. Agents: ${AGENTS.map((a) => `${a.id} (${a.name}, ${a.service})`).join('; ')}.`,
     z.object({ task_id: uuid.optional(), agent_id: z.enum(AGENTS.map((a) => a.id) as [AgentId, ...AgentId[]]).optional(), client_id: uuid.optional().describe('Needed without a task_id, for every agent except jarvis and sales'), instruction: z.string().max(4000).optional() }), false, (w) => startWork(db, w));
 

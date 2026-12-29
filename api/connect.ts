@@ -5,7 +5,7 @@ import { appServer } from '../server/app-tools.js';
 import { appUrl, HttpError } from '../server/env.js';
 import { adminDb, handle, json, must, requireOwner } from '../server/http.js';
 
-// Everything the owner's Claude app needs, in one file, because Vercel's free plan allows 12 server functions.
+// Everything the owner's AI apps need, in one file, because Vercel's free plan allows 12 server functions.
 // vercel.json sends /mcp, /oauth/* and /.well-known/oauth-* here.
 
 type Part = 'mcp' | 'register' | 'token' | 'resource' | 'server' | 'apps';

@@ -1,4 +1,4 @@
--- Lets the owner's own Claude app (or ChatGPT) do the agents' work, so no AI key is needed.
+-- Lets the owner's own AI app (Claude, ChatGPT or Google Antigravity) do the agents' work, so no AI key is needed.
 -- Run once, after 0007. It does not depend on 0005.
 
 -- One row for each app the owner allowed. Only fingerprints of its keys are kept.

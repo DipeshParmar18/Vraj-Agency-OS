@@ -50,7 +50,7 @@ async function open(access: string) {
   return { client, use };
 }
 
-describe('allowing the Claude app', () => {
+describe('allowing an AI app', () => {
   it('tells the app where to sign in', async () => {
     const no = await call('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' });
     expect(no.status).toBe(401);
@@ -62,12 +62,30 @@ describe('allowing the Claude app', () => {
     expect((await call('/api/connect?part=mcp', {})).status).toBe(401);
   });
 
-  it('needs the owner, and hands codes only to Claude and ChatGPT', async () => {
-    for (const bad of ['https://evil.test/cb', 'https://claude.ai.evil.test/api/mcp/auth_callback', 'http://localhost:1/callback']) expect((await call('/oauth/register', { redirect_uris: [bad] })).body.error).toBe('invalid_redirect_uri');
+  it('needs the owner, and hands codes only to known apps', async () => {
+    for (const bad of ['https://evil.test/cb', 'https://claude.ai.evil.test/api/mcp/auth_callback', 'http://127.0.0.1.evil.test/callback', 'http://192.168.1.5/callback', 'http://127.0.0.1:80@evil.test/callback', 'https://antigravity.google/oauth-callback?x=1']) expect((await call('/oauth/register', { redirect_uris: [bad] })).body.error).toBe('invalid_redirect_uri');
     const id = await register();
     expect((await call('/api/connect', request(id))).status).toBe(401);
     for (const more of [{ redirect_uri: 'https://evil.test/cb' }, { redirect_uri: 'https://chatgpt.com/connector/oauth/abc' }, { client_id: `${id}x` }, { client_id: 'x' }, { resource: 'https://other.test/mcp' }, { code_challenge_method: 'plain' }]) expect((await call('/api/connect', request(id, more), { cookie })).status, JSON.stringify(more)).toBe(400);
     expect(await as(pg, server, 'select id from app_links')).toEqual([]);
+  });
+
+  it('connects ChatGPT on a computer, whatever its port, and Google Antigravity', async () => {
+    const connect = async (registered: string[], redirect_uri: string) => {
+      const { body: { client_id } } = await call('/oauth/register', { redirect_uris: registered });
+      const allowed = await call('/api/connect', request(client_id, { redirect_uri }), { cookie });
+      if (allowed.status !== 200) return allowed.status;
+      const back = new URL(allowed.body.url);
+      expect(back.href.startsWith(redirect_uri)).toBe(true);
+      return (await swap({ grant_type: 'authorization_code', client_id, code: back.searchParams.get('code')!, code_verifier: verifier, redirect_uri })).status;
+    };
+    expect(await connect(['http://127.0.0.1/callback'], 'http://127.0.0.1:53124/callback')).toBe(200);
+    expect(await connect(['http://127.0.0.1:1111/callback/abc'], 'http://127.0.0.1:2222/callback/abc')).toBe(200);
+    expect(await connect(['http://127.0.0.1:1111/callback/abc'], 'http://127.0.0.1:1111/callback/other')).toBe(400);
+    expect(await connect(['https://antigravity.google/oauth-callback', 'https://unknown.test/cb'], 'https://antigravity.google/oauth-callback')).toBe(200);
+    expect(await connect(['https://antigravity.google/oauth-callback', 'https://unknown.test/cb'], 'https://unknown.test/cb')).toBe(400);
+    expect((await as(pg, server, 'select name from app_links order by created_at')).map((a) => a.name)).toEqual(['App on your computer', 'App on your computer', 'Google Antigravity']);
+    await as(pg, server, 'delete from app_links');
   });
 
   it('gives keys once, renews them once, and stops when disconnected', async () => {
@@ -99,7 +117,7 @@ describe('allowing the Claude app', () => {
   });
 });
 
-describe('working through the Claude app', () => {
+describe('working through an AI app', () => {
   let use: Awaited<ReturnType<typeof open>>['use'], client: Client;
   beforeAll(async () => { ({ use, client } = await open((await swap((await signIn()).exchange)).body.access_token)); });
   const start = async (args: object) => { const r = await use('start_work', args); return { ...r, id: r.text.match(/^work_id: (\S+)/)?.[1] ?? '' }; };

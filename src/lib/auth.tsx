@@ -11,7 +11,7 @@ const Ai = createContext(true);
 /** False while no AI is connected, so the agents cannot work. */
 export const useAi = () => useContext(Ai);
 const App = createContext(false);
-/** True while the owner's Claude app is connected, so work can be started there. */
+/** True while the owner's AI app is connected, so work can be started there. */
 export const useApp = () => useContext(App);
 const Email = createContext('');
 /** The email of the signed-in owner. */

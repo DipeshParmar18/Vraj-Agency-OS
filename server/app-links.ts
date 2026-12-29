@@ -1,13 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createHash, createHmac } from 'node:crypto';
 import { z } from 'zod';
-import { appFor } from '../shared/apps.js';
+import { appFor, sameReturn } from '../shared/apps.js';
 import { derive, randomToken, safeEqual, sha256 } from './crypto.js';
 import { appUrl, HttpError } from './env.js';
 import { must } from './http.js';
 
-// The owner's Claude app signs in here with OAuth 2.1 (PKCE, rotating keys). The app never sees the owner's
-// password, and this server never sees anything of the owner's Claude account.
+// The owner's Claude, ChatGPT or Google app signs in here with OAuth 2.1 (PKCE, rotating keys). The app never sees the owner's
+// password, and this server never sees anything of the owner's account there.
 
 const MINUTE = 60_000, CODE = 5 * MINUTE, ACCESS = 60 * MINUTE, REFRESH = 60 * 24 * 60 * MINUTE;
 export const mcpUrl = () => `${appUrl()}/mcp`;
@@ -27,9 +27,10 @@ export const serverInfo = () => ({
 // Registration saves nothing: the client ID carries the return addresses with a seal, so strangers cannot fill the database.
 const seal = (body: string) => createHmac('sha256', derive('app-client')).update(body).digest('base64url');
 export function register(input: unknown) {
-  const parsed = z.object({ redirect_uris: z.array(z.string().max(300)).min(1).max(5) }).safeParse(input);
-  if (!parsed.success || !parsed.data.redirect_uris.every(appFor)) throw new OAuthError('invalid_redirect_uri', 'Only Claude and ChatGPT can connect to this app.');
-  const { redirect_uris } = parsed.data, body = Buffer.from(JSON.stringify(redirect_uris)).toString('base64url');
+  const parsed = z.object({ redirect_uris: z.array(z.string().max(500)).min(1).max(12) }).safeParse(input);
+  const redirect_uris = parsed.data?.redirect_uris.filter(appFor) ?? []; // unknown addresses are left out
+  if (!redirect_uris.length) throw new OAuthError('invalid_redirect_uri', 'This app cannot connect here.');
+  const body = Buffer.from(JSON.stringify(redirect_uris)).toString('base64url');
   return { client_id: `${body}.${seal(body)}`, redirect_uris, token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] };
 }
 function returnAddresses(clientId: string): string[] {
@@ -39,19 +40,19 @@ function returnAddresses(clientId: string): string[] {
 }
 
 export const AllowRequest = z.object({
-  client_id: z.string().max(3000), redirect_uri: z.string().max(300), response_type: z.literal('code'), state: z.string().max(3000).optional(),
+  client_id: z.string().max(3000), redirect_uri: z.string().max(500), response_type: z.literal('code'), state: z.string().max(3000).optional(),
   code_challenge: z.string().regex(/^[\w-]{43}$/), code_challenge_method: z.literal('S256'), resource: z.string().max(300).optional(),
 });
 const rightResource = (r?: string | null) => !r || r.replace(/\/$/, '') === mcpUrl();
 
 /** The owner pressed Allow. Returns the address that hands the app its one-time code. */
 export async function allow(db: SupabaseClient, r: z.infer<typeof AllowRequest>): Promise<string> {
-  const name = appFor(r.redirect_uri);
-  if (!name || !returnAddresses(r.client_id).includes(r.redirect_uri) || !rightResource(r.resource)) throw new HttpError(400, 'This request did not come from Claude or ChatGPT. Start again from the app.');
+  const app = appFor(r.redirect_uri);
+  if (!app || !returnAddresses(r.client_id).some((u) => sameReturn(u, r.redirect_uri)) || !rightResource(r.resource)) throw new HttpError(400, 'This request did not come from an app that can connect here. Start again from the app.');
   const code = randomToken();
   // Requests that were allowed but never finished are cleared here.
   must(await db.from('app_links').delete().lt('code_until', nowIso()).select('id'));
-  must(await db.from('app_links').insert({ name, app_hash: sha256(r.client_id), redirect_uri: r.redirect_uri, challenge: r.code_challenge, code_hash: sha256(code), code_until: later(CODE) }).select('id'));
+  must(await db.from('app_links').insert({ name: app.name, app_hash: sha256(r.client_id), redirect_uri: r.redirect_uri, challenge: r.code_challenge, code_hash: sha256(code), code_until: later(CODE) }).select('id'));
   const back = new URL(r.redirect_uri);
   back.searchParams.set('code', code);
   if (r.state !== undefined) back.searchParams.set('state', r.state);

@@ -302,7 +302,7 @@ dialog .in { padding: 14px 22px 22px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
-/* Connecting the Claude app */
+/* Connecting an AI app */
 .howto { margin: 0; padding-left: 22px; list-style: decimal; display: grid; gap: 14px; }
 .howto li { padding-left: 4px; }
 .howto li > span:first-child { display: block; }
