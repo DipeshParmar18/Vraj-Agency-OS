@@ -4,6 +4,7 @@ import { AI_APPS, appName, START_WORDS, startLink, type AppId } from '../../shar
 import { api, isDemo, refresh, serverCall, store, useQuery } from '../lib/store.js';
 import type { Settings } from '../lib/types.js';
 import { plural } from '../lib/format.js';
+import { KeyForm } from './KeyForm.js';
 import { attempt, Notice, Panel, toast } from './bits.js';
 
 export interface Links { address: string; working: AppId | null; gemini: 'saved' | 'hosting' | null; groq: boolean; apps: { id: string; app: AppId; name: string; created_at: string; last_used_at: string | null }[] }
@@ -27,13 +28,12 @@ const startGemini = () => attempt(async () => {
 });
 
 /** Chooses which connected AI app does the agents' work, and opens it with the start words typed in. */
-export function WorkingAi() {
+export function WorkingAi({ connect }: { connect?: boolean }) {
   const { data, error } = useLinks();
   if (error) return <Notice tone="bad">{error}</Notice>;
   if (!data) return null;
   const { working } = data, link = working && startLink(working);
-  return (
-    <Panel title="Working AI" icon={Bot}>
+  const choices = (
       <div className="pad stack">
         <div className="working" role="group" aria-label="Working AI">{AI_APPS.map((a) => ((a.id === 'gemini' ? data.gemini : data.apps.some((c) => c.app === a.id))
           ? <button key={a.id} type="button" aria-pressed={a.id === working} onClick={() => { if (a.id !== working) void choose(a.id); }}><b>{a.name}</b><span>{a.id === working ? 'Working now' : 'Connected. Press to switch'}</span></button>
@@ -47,6 +47,16 @@ export function WorkingAi() {
           {working === 'gemini' ? <p className="muted small">Gemini works here in your agency app, on every task in <b>To do</b> that is given to an agent. You can close this page while it works.</p> : <p className="muted small">{link ? 'This opens the app on your computer with the words typed in. Press send there. Or type' : 'Open Antigravity, and in a new chat, type'} <b>{START_WORDS}</b>{link && ' in a new chat yourself'}. Only {appName(working)} can start tasks now.</p>}
         </> : <p className="muted small">Agents do not start on tasks yet. Connect one AI first.</p>}
       </div>
+  );
+  // Without a key here, work would go to another app, which asks before each use of the agency.
+  if (connect && !data.gemini) return (
+    <Panel title="Let your agents work here" icon={Bot}>
+      <div className="pad stack">
+        <p>Connect Gemini once, for free. Then press <b>Run</b> on a task, and the agent does it here. Claude does not open, and nothing asks for your permission in between.</p>
+        <KeyForm />
+        {data.apps.length > 0 && <details className="more"><summary>Work through {[...new Set(data.apps.map((a) => appName(a.app)))].join(' or ')} instead (it asks for permission)</summary>{choices}</details>}
+      </div>
     </Panel>
   );
+  return <Panel title="Working AI" icon={Bot}>{choices}</Panel>;
 }

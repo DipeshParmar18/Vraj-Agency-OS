@@ -1,5 +1,5 @@
 /** The choices for who does the agents' work. Gemini works inside this app on the owner's free key. The others are apps of their own. */
-export const AI_APPS = [{ id: 'claude', name: 'Claude' }, { id: 'chatgpt', name: 'ChatGPT' }, { id: 'gemini', name: 'Gemini' }, { id: 'antigravity', name: 'Antigravity' }] as const;
+export const AI_APPS = [{ id: 'gemini', name: 'Gemini' }, { id: 'claude', name: 'Claude' }, { id: 'chatgpt', name: 'ChatGPT' }, { id: 'antigravity', name: 'Antigravity' }] as const;
 export type AppId = (typeof AI_APPS)[number]['id'];
 export const appName = (id: AppId) => AI_APPS.find((a) => a.id === id)!.name;
 

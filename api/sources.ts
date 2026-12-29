@@ -34,7 +34,9 @@ export const POST = handle(async (request) => {
   switch (b.action) {
     case 'status': // says only whether each value is set
       return json(Object.fromEntries(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'ENCRYPTION_KEY', 'CRON_SECRET'].map((k) => [k, hasEnv(k)])));
-    case 'gemini_key': await saveGeminiKey(db, b.key); return json({ ok: true });
+    case 'gemini_key': await saveGeminiKey(db, b.key);
+      // Whoever connects Gemini wants the agents to work here, so work no longer goes to another app. The owner can switch back.
+      must(await db.from('settings').update({ working_app: 'gemini' }).eq('id', true).select('id')); return json({ ok: true });
     case 'remove_gemini_key': await removeKey(db, 'gemini'); return json({ ok: true });
     case 'groq_key': await saveGroqKey(db, b.key); return json({ ok: true });
     case 'remove_groq_key': await removeKey(db, 'groq'); return json({ ok: true });

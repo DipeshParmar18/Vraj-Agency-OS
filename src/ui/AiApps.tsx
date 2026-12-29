@@ -5,6 +5,7 @@ import { START_WORDS } from '../../shared/apps.js';
 import { claudeLink, setupFile } from '../../shared/setup-file.js';
 import { when } from '../lib/format.js';
 import { api, serverCall, refresh } from '../lib/store.js';
+import { KeyForm } from './KeyForm.js';
 import { useLinks, type Links } from './WorkingAi.js';
 import { attempt, Field, Form, Loading, Notice, Panel, sure } from './bits.js';
 
@@ -22,6 +23,7 @@ const download = (address: string) => attempt(async () => {
 }, 'Downloaded');
 
 const GUIDES: { id: string; name: string; about: string; steps: ReactNode[] }[] = [
+  { id: 'gemini', name: 'Gemini', about: '', steps: [] },
   { id: 'claude', name: 'Claude', about: 'Works on every Claude plan. The free plan allows one custom connector.', steps: [
     <>Check the address, and press <b>Continue</b> or <b>Add</b>.</>,
     <>Press <b>Connect</b>, then <b>Allow</b> on the page that opens.</>,
@@ -33,7 +35,6 @@ const GUIDES: { id: string; name: string; about: string; steps: ReactNode[] }[] 
     <>Press <b>Authenticate</b> next to it, then <b>Allow</b> on the page that opens.</>,
     <>In a new Codex chat there, type <b>{START_WORDS}</b>.</>,
   ] },
-  { id: 'gemini', name: 'Gemini', about: '', steps: [] },
   { id: 'antigravity', name: 'Antigravity', about: 'A free Google app for your computer that runs on Gemini, with a weekly limit.', steps: [
     <>Install <Out to="https://antigravity.google">Google Antigravity</Out> and sign in with your Google account.</>,
     <>In its settings, open <b>MCP Servers</b>. Press <b>+</b>, then <b>Custom</b>, and paste the address. Press <b>Continue</b>, then <b>Add</b>.</>,
@@ -45,7 +46,6 @@ const GUIDES: { id: string; name: string; about: string; steps: ReactNode[] }[] 
 /** Gemini on the owner's free key. It works inside this app, also outside the US. */
 function GeminiKey({ gemini, groq }: { gemini: Links['gemini']; groq: boolean }) {
   const [again, setAgain] = useState(false);
-  // The whole app learns from the server whether it has an AI, so the page loads again.
   if (gemini && !again) return (
     <div className="stack">
       <Notice tone="good">Gemini is connected. It can do your agents' tasks, and you can talk to Jarvis here in the app.</Notice>
@@ -56,16 +56,8 @@ function GeminiKey({ gemini, groq }: { gemini: Links['gemini']; groq: boolean })
   );
   return (
     <div className="stack">
-      <p className="muted small">Free, and it works in India. Gemini then works right here in your agency app, with no other app to open.</p>
-      <ol className="howto">
-        <li><span>Open <Out to="https://aistudio.google.com/api-keys">Google AI Studio</Out> and sign in with your Google account.</span></li>
-        <li><span>Press <b>Create API key</b>, then copy the key. Do not turn on billing there, so it stays free.</span></li>
-        <li><span>Paste the key here.</span>
-          <Form submit="Connect Gemini" onSubmit={async (d) => { await api('sources', { action: 'gemini_key', key: d.key }); location.reload(); }}>
-            <Field label="Gemini key" hint="It is tested, then saved encrypted. It is never shown again."><input name="key" type="password" autoComplete="off" required maxLength={300} /></Field>
-          </Form></li>
-      </ol>
-      <Notice tone="warn">On the free plan, Google may use what Gemini reads and writes to improve its products, and people at Google may review it. Keep passwords, bank details and private client information out of briefs, notes and chats.</Notice>
+      <p className="muted small">Free, and it works in India. Your agents then work right here in your agency app, with no other app to open and no permission to give each time.</p>
+      <KeyForm />
       <p className="muted small">The Gemini app itself can connect to other apps only in the US for now.</p>
     </div>
   );
@@ -99,7 +91,7 @@ function GroqKey({ connected }: { connected: boolean }) {
 export function AiApps() {
   const { data, error } = useLinks();
   const [q, setQ] = useSearchParams();
-  const id = GUIDES.find((g) => g.id === q.get('ai'))?.id ?? 'claude';
+  const id = GUIDES.find((g) => g.id === q.get('ai'))?.id ?? 'gemini';
   const setId = (ai: string) => setQ({ ai }, { replace: true });
   if (error) return <Notice tone="bad">{error}</Notice>;
   if (!data) return <Loading />;
