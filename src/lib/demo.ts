@@ -22,7 +22,7 @@ const goals: Goal[] = [
 ];
 const tasks: Task[] = [
   { client_id: C.solar, title: 'Add negative keywords from the approved list', agent_id: 'google_ads', status: 'open', priority: 'high', due_date: daysAgo(0) },
-  { client_id: C.dental, title: 'Update the implants page title and meta description', agent_id: 'seo', status: 'in_progress', priority: 'medium', due_date: daysAgo(2) },
+  { client_id: C.dental, title: 'Update the implants page title and meta description', agent_id: 'seo', status: 'review', priority: 'medium', due_date: daysAgo(2) },
   { client_id: C.home, title: 'Write the client brief', agent_id: null, status: 'open', priority: 'high', due_date: daysAgo(-2) },
   { client_id: null, title: 'Follow up on the interior design proposal', agent_id: 'sales', status: 'open', priority: 'medium', due_date: daysAgo(-1) },
   { client_id: C.solar, title: 'Connect Microsoft Clarity', agent_id: 'analytics', status: 'done', priority: 'low', due_date: daysAgo(1), done_at: ago(40) },
@@ -60,7 +60,8 @@ const jobs: Job[] = [
   { agent_id: 'jarvis', client_id: null, trigger: 'schedule', status: 'done', created_at: ago(2), finished_at: ago(2),
     result: '**Needs you today:** the negative keyword list for Sample Solar Co. It stops about ₹8,400 a month of wasted spend and takes a minute to approve.\n\n- **Sample Solar Co:** Google Ads conversions are up on the month before, and search clicks keep growing.\n- **Sample Dental Clinic:** conversions are behind goal. The implants page title is the quickest fix, and the draft is ready.\n- **Sample Furniture Store:** there is no brief yet, so the team is holding back.\n\nNext, I suggest Vision checks the booking form on the dental site.' },
   { agent_id: 'google_ads', client_id: C.solar, trigger: 'schedule', status: 'done', created_at: ago(3), finished_at: ago(3), result: 'Checked 30 days of campaigns and search terms. Drafted one list of negative keywords.' },
-  { agent_id: 'seo', client_id: C.dental, trigger: 'jarvis', status: 'done', created_at: ago(6), finished_at: ago(6), result: 'Reviewed Search Console and the implants page. Drafted a new title and description.' },
+  { agent_id: 'seo', task_id: tasks[1].id, client_id: C.dental, trigger: 'jarvis', status: 'done', created_at: ago(6), finished_at: ago(6), result: 'Reviewed Search Console and the implants page. Drafted a new title and description.', review_score: 8, review_note: 'Specific and ready to use. The new title matches what people search for.',
+    steps: ['Reading the task', 'Reading the client brief', 'Reading the figures from Search Console', 'Writing a draft: Rewrite the title and description on the implants page', 'A senior agent checks the work', 'Score: 8 of 10'].map((text) => ({ at: ago(6), text })) },
 ].map((j) => ({ id: id(), instruction: '', error: '', ...j }) as Job);
 
 const metrics: MetricRow[] = [];

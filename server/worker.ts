@@ -1,11 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { agentById } from '../shared/agents.js';
+import type { ChatMessage, Tool } from './ai.js';
 import { aiFor } from './claude.js';
 import { internalAuth } from './crypto.js';
 import { appUrl, HttpError } from './env.js';
 import { must } from './http.js';
 import { systemPrompt } from './prompts.js';
-import { clientTools, jarvisTools, salesTools } from './tools.js';
+import { draftsOf, PASS, REDOS, review, showDrafts, type Review } from './review.js';
+import { stepLog, stepText } from './steps.js';
+import { clientTools, improveDraft, jarvisTools, salesTools } from './tools.js';
 
 interface Job { id: string; agent_id: string; client_id: string | null; instruction: string }
 
@@ -51,22 +54,46 @@ export async function startTasks(db: SupabaseClient): Promise<{ started: number;
   return { started: tasks.length - skipped.length, skipped };
 }
 
-async function runJob(db: SupabaseClient, job: Job, timeoutMs: number) {
+/** Does the work, and lets a senior agent check it. Work with a low score is improved before the owner sees it. */
+async function runJob(db: SupabaseClient, job: Job, timeoutMs: number): Promise<{ result: string; review: Review | null }> {
+  const deadline = Date.now() + timeoutMs, left = () => deadline - Date.now();
   const agent = agentById(job.agent_id);
   if (!agent) throw new HttpError(400, 'Unknown agent.');
   const base = { db, agentId: agent.id, jobId: job.id, client: null };
-  let tools;
+  let tools: Tool[];
   if (agent.id === 'jarvis') tools = jarvisTools(base, null); // a briefing only reads, so it cannot start more work
   else if (agent.id === 'sales') tools = salesTools(base);
   else {
     const client = must(await db.from('clients').select('id, website').eq('id', job.client_id!).single());
     tools = clientTools({ ...base, client });
   }
-  return (await aiFor(db, agent.id))({
-    db, agentId: agent.id, clientId: job.client_id, tools, timeoutMs, maxTurns: 20,
-    system: await systemPrompt(db, agent, 'job'),
-    messages: [{ role: 'user', content: `Today is ${new Date().toISOString().slice(0, 10)}.\n\nYour task: ${job.instruction || agent.defaultTask}` }],
+  const log = stepLog(db, job.id), onBackup = () => log.add('Gemini is at its free limit, so Groq carries on');
+  const run = await aiFor(db, agent.id), system = await systemPrompt(db, agent, 'job'), task = job.instruction || agent.defaultTask;
+  const ask: ChatMessage = { role: 'user', content: `Today is ${new Date().toISOString().slice(0, 10)}.\n\nYour task: ${task}` };
+  const work = (messages: ChatMessage[], able: Tool[], maxTurns: number) => run({
+    db, agentId: agent.id, clientId: job.client_id, system, messages, tools: able, maxTurns, timeoutMs: left(), onBackup, onTool: (name, input) => log.add(stepText(name, input)),
   });
+  try {
+    log.add('Reading the task');
+    let result = await work([ask], tools, 20), checked: Review | null = null;
+    if (agent.id === 'jarvis') return { result, review: null };
+    // From here on, a problem never loses the finished work. The owner then gets it as it is.
+    try {
+      const senior = await aiFor(db, 'jarvis');
+      for (let redo = 0; left() > 25_000; redo++) {
+        log.add(redo ? 'A senior agent checks the new version' : 'A senior agent checks the work');
+        checked = await review(senior, { db, agent, clientId: job.client_id, task, result, steps: log.texts(), timeoutMs: Math.min(left(), 60_000) }, job.id);
+        if (!checked) break;
+        log.add(`Score: ${checked.score} of 10`);
+        if (checked.score >= PASS || redo === REDOS || left() < 60_000) break;
+        log.add('Improving the work');
+        const drafts = await draftsOf(db, job.id);
+        result = await work([ask, { role: 'assistant', content: result }, { role: 'user', content: `A senior colleague scored this work ${checked.score} out of 10 and said: ${checked.note}\n\nFix that now. ${drafts.length ? `Change your drafts with improve_draft, and do not save the same draft again.` : 'You have not saved a draft yet.'} If the point cannot be fixed with what your tools return, leave the work as it is and say why. Never invent a fact to please the reviewer. When you finish, reply with the full summary for the owner again.\n\n${showDrafts(drafts, 12_000)}` }], [...tools, improveDraft(db, job.id)], 12);
+        checked = null; // the new version has not been checked yet
+      }
+    } catch (e) { console.error('check', job.id, e instanceof HttpError ? e.message : e); }
+    return { result, review: checked };
+  } finally { await log.saved(); }
 }
 
 /** Works through the queue for as long as this server call can last, then hands over. */
@@ -76,8 +103,8 @@ export async function work(db: SupabaseClient, acceptJobsForMs = 60_000) {
     const [job] = must(await db.rpc('claim_job')) as Job[];
     if (!job) return;
     try {
-      const result = await runJob(db, job, 220_000);
-      must(await db.from('agent_jobs').update({ status: 'done', result, error: '', finished_at: new Date().toISOString() }).eq('id', job.id).select('id'));
+      const { result, review: checked } = await runJob(db, job, 220_000);
+      must(await db.from('agent_jobs').update({ status: 'done', result, review_score: checked?.score ?? null, review_note: checked?.note ?? '', error: '', finished_at: new Date().toISOString() }).eq('id', job.id).select('id'));
     } catch (e) {
       if (!(e instanceof HttpError)) console.error('job', job.id, e);
       const error = e instanceof HttpError ? e.message : 'The run failed unexpectedly. Try again.';

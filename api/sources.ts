@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { removeGeminiKey, saveGeminiKey } from '../server/ai.js';
+import { removeKey, saveGeminiKey } from '../server/ai.js';
 import { encrypt, storageKey } from '../server/crypto.js';
 import { hasEnv, HttpError } from '../server/env.js';
 import { accessToken, listAccounts, readSecret } from '../server/google.js';
+import { saveGroqKey } from '../server/groq.js';
 import { handle, json, must, requireOwner } from '../server/http.js';
 import { syncSource, type SourceRow } from '../server/sync.js';
 
@@ -18,6 +19,8 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('disconnect'), connection_id: id }),
   z.object({ action: z.literal('gemini_key'), key: z.string().trim().regex(/^[\w.-]{20,300}$/, 'That does not look like a Gemini key. Copy the whole key, and paste it again.') }),
   z.object({ action: z.literal('remove_gemini_key') }),
+  z.object({ action: z.literal('groq_key'), key: z.string().trim().regex(/^gsk_\w{20,300}$/, 'That does not look like a Groq key. It starts with gsk_. Copy the whole key, and paste it again.') }),
+  z.object({ action: z.literal('remove_groq_key') }),
 ]);
 
 /** Everything about integrations. Tokens go in and never come back out. */
@@ -32,7 +35,9 @@ export const POST = handle(async (request) => {
     case 'status': // says only whether each value is set
       return json(Object.fromEntries(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'ENCRYPTION_KEY', 'CRON_SECRET'].map((k) => [k, hasEnv(k)])));
     case 'gemini_key': await saveGeminiKey(db, b.key); return json({ ok: true });
-    case 'remove_gemini_key': await removeGeminiKey(db); return json({ ok: true });
+    case 'remove_gemini_key': await removeKey(db, 'gemini'); return json({ ok: true });
+    case 'groq_key': await saveGroqKey(db, b.key); return json({ ok: true });
+    case 'remove_groq_key': await removeKey(db, 'groq'); return json({ ok: true });
     case 'accounts':
       return json({ accounts: await listAccounts(b.source, await accessToken(db, b.connection_id)) });
     case 'link': {

@@ -13,20 +13,34 @@ const USED_UP = "Today's free AI requests are used up. They start again at midni
 // The key that the owner pasted in Integrations is locked with a key made from the Supabase one, so it needs no other setting.
 // If the Supabase key is ever replaced, the owner pastes the Gemini key again.
 const lock = () => derive('saved-ai-key');
-const savedKey = async (db: SupabaseClient) => must(await db.from('ai_keys').select('ciphertext, created_at').eq('id', 'gemini').limit(1))[0] as { ciphertext: string; created_at: string } | undefined;
+type KeyId = 'gemini' | 'groq';
+const KEY_NAME = { gemini: 'Gemini', groq: 'Groq' };
+const keyRow = async (db: SupabaseClient, id: KeyId) => must(await db.from('ai_keys').select('ciphertext, created_at').eq('id', id).limit(1))[0] as { ciphertext: string; created_at: string } | undefined;
+/** A key that the owner pasted, or null. */
+export async function savedKey(db: SupabaseClient, id: KeyId): Promise<string | null> {
+  const saved = await keyRow(db, id);
+  if (!saved) return null;
+  try { return decrypt(saved.ciphertext, id, lock()); }
+  catch { throw new HttpError(503, `The saved ${KEY_NAME[id]} key can no longer be read. Paste it again in Integrations.`); }
+}
+export async function storeKey(db: SupabaseClient, id: KeyId, key: string) {
+  await removeKey(db, id);
+  must(await db.from('ai_keys').insert({ id, ciphertext: encrypt(key, id, lock()) }).select('id'));
+}
+export const removeKey = async (db: SupabaseClient, id: KeyId) => { must(await db.from('ai_keys').delete().eq('id', id).select('id')); };
+
+/** Gemini is at a limit or busy, so the backup may take over. */
+export class LimitReached extends HttpError { constructor(message: string) { super(429, message); } }
 
 /** The Gemini key from the hosting settings, or the one that the owner pasted. */
 async function geminiKey(db: SupabaseClient): Promise<string | null> {
   if (hasEnv('GEMINI_API_KEY')) return process.env.GEMINI_API_KEY!.trim();
-  const saved = await savedKey(db);
-  if (!saved) return null;
-  try { return decrypt(saved.ciphertext, 'gemini', lock()); }
-  catch { throw new HttpError(503, 'The saved Gemini key can no longer be read. Paste it again in Integrations.'); }
+  return savedKey(db, 'gemini');
 }
 /** When Gemini was connected, or null when it has no key. */
 export async function geminiSince(db: SupabaseClient): Promise<string | null> {
   if (hasEnv('GEMINI_API_KEY')) return new Date(0).toISOString();
-  return (await savedKey(db))?.created_at ?? null;
+  return (await keyRow(db, 'gemini'))?.created_at ?? null;
 }
 /** Tries the key with one small request, then saves it. */
 export async function saveGeminiKey(db: SupabaseClient, key: string) {
@@ -39,10 +53,8 @@ export async function saveGeminiKey(db: SupabaseClient, key: string) {
     console.error('gemini key', res.status, (await res.text()).slice(0, 300));
     throw new HttpError(400, 'Google did not accept this key. Copy the whole key from Google AI Studio, and paste it again.');
   }
-  await removeGeminiKey(db);
-  must(await db.from('ai_keys').insert({ id: 'gemini', ciphertext: encrypt(key, 'gemini', lock()) }).select('id'));
+  await storeKey(db, 'gemini', key);
 }
-export const removeGeminiKey = async (db: SupabaseClient) => { must(await db.from('ai_keys').delete().eq('id', 'gemini').select('id')); };
 
 /** False while the agents have no AI inside this app. The rest of the app works without one. */
 export const aiReady = async (db: SupabaseClient) => hasEnv('ANTHROPIC_API_KEY') || Boolean(await geminiSince(db));
@@ -64,8 +76,8 @@ function simplify(s: any): any {
   return Object.fromEntries(Object.entries(s).filter(([k]) => KEEP.has(k)).map(([k, v]) => [k,
     k === 'properties' ? Object.fromEntries(Object.entries(v as object).map(([p, d]) => [p, simplify(d)])) : simplify(v)]));
 }
-const declare = (t: Tool) => {
-  const schema = simplify(z.toJSONSchema(t.inputSchema, { io: 'input' }));
+export const declare = (t: Tool) => {
+  const schema: { properties?: object } = simplify(z.toJSONSchema(t.inputSchema, { io: 'input' }));
   return { name: t.name, description: t.description, ...(Object.keys(schema.properties ?? {}).length ? { parametersJsonSchema: schema } : {}) };
 };
 
@@ -73,7 +85,7 @@ const declare = (t: Tool) => {
 export async function assertDailyLimit(db: SupabaseClient) {
   const [used, settings] = await Promise.all([db.rpc('ai_requests_today'), db.from('settings').select('daily_ai_requests').single()]);
   if (used.error) throw new Error(used.error.message);
-  if (Number(used.data) >= Number(must(settings).daily_ai_requests)) throw new HttpError(429, `${USED_UP} The limit is in Settings.`);
+  if (Number(used.data) >= Number(must(settings).daily_ai_requests)) throw new LimitReached(`${USED_UP} The limit is in Settings.`);
 }
 
 async function* readEvents(res: Response): AsyncGenerator<Chunk> {
@@ -95,11 +107,11 @@ async function send(key: string, body: object, signal: AbortSignal, deadline: nu
     });
     if (res.ok) return res;
     const text = await res.text();
-    if (res.status === 429 && /PerDay/i.test(text)) throw new HttpError(429, USED_UP);
+    if (res.status === 429 && /PerDay/i.test(text)) throw new LimitReached(USED_UP);
     const busy = res.status === 429 || res.status === 503;
     const wait = Math.ceil(Number(text.match(/"retryDelay":\s*"([\d.]+)s"/)?.[1] ?? attempt * 5)) * 1000 + 500;
     if (busy && attempt < 6 && Date.now() + wait < deadline) { await sleep(wait, undefined, { signal }); continue; }
-    if (busy) throw new HttpError(429, 'The free AI service is busy right now. Try again in a minute.');
+    if (busy) throw new LimitReached('The free AI service is busy right now. Try again in a minute.');
     console.error('gemini', res.status, text.slice(0, 1000));
     if (res.status === 401 || res.status === 403 || /API_KEY_INVALID/.test(text)) throw new HttpError(503, 'Google did not accept the Gemini key. Paste a new one in Integrations, or check GEMINI_API_KEY if you set it in your hosting settings.');
     throw new HttpError(502, `The AI service returned an error (status ${res.status}). Please try again.`);
@@ -119,7 +131,9 @@ export interface RunOptions {
   timeoutMs: number;
   signal?: AbortSignal;
   onText?: (text: string) => void;
-  onTool?: (name: string) => void;
+  onTool?: (name: string, input: unknown) => void;
+  /** Called when the backup takes over. */
+  onBackup?: () => void;
 }
 
 /** Runs one agent until it finishes, counting every request. Returns its final text. */
@@ -130,7 +144,7 @@ export async function runAgent(o: RunOptions): Promise<string> {
   const key = await geminiKey(o.db);
   if (!key) throw new HttpError(503, 'Gemini is not connected. Paste your free key in Integrations.');
   const contents: { role: 'user' | 'model'; parts: Part[] }[] = o.messages.map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] }));
-  const tools = [{ functionDeclarations: o.tools.map(declare) }];
+  const tools = o.tools.length ? [{ functionDeclarations: o.tools.map(declare) }] : undefined;
   try {
     for (let turn = 0; turn < o.maxTurns; turn++) {
       await assertDailyLimit(o.db);
@@ -167,7 +181,7 @@ export async function runAgent(o: RunOptions): Promise<string> {
       const results: Part[] = [];
       for (const call of calls) {
         signal.throwIfAborted();
-        o.onTool?.(call.name);
+        o.onTool?.(call.name, call.args);
         results.push({ functionResponse: { ...(call.id ? { id: call.id } : {}), name: call.name, response: await runTool(o.tools, call.name, call.args ?? {}) } });
       }
       contents.push({ role: 'model', parts }, { role: 'user', parts: results });
@@ -181,7 +195,7 @@ export async function runAgent(o: RunOptions): Promise<string> {
 }
 
 /** A failed tool is reported to the agent, so it can correct itself. */
-async function runTool(tools: Tool[], name: string, args: unknown): Promise<object> {
+export async function runTool(tools: Tool[], name: string, args: unknown): Promise<object> {
   const t = tools.find((x) => x.name === name);
   if (!t) return { error: `There is no tool called ${name}.` };
   const input = t.inputSchema.safeParse(args);
