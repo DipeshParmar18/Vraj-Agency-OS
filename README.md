@@ -92,6 +92,8 @@ This is the way to run the agents without an AI key. In the app, open **Integrat
 | Gemini app | [Only in the US](https://support.google.com/gemini/answer/17209137), so it is not offered here |
 | Google Antigravity | A [free Google app](https://antigravity.google/pricing) that runs on Gemini, with a weekly limit |
 
+**One setup.** On Windows, **Download setup for Windows** in Integrations gives a small file that adds the address to the ChatGPT app (`~/.codex/config.toml`) and Antigravity (`~/.gemini/config/mcp_config.json`), and opens Claude's form already filled in. It is written by `shared/setup-file.ts`. It downloads nothing, holds no key, and keeps a copy of any settings file it changes. You still press **Allow** once in each app.
+
 Then give an agent a task in the app, and type **Do my open agency tasks** in a new chat. The AI reads the task, takes on that agent's brief and skills, does the work, and moves the task to **Review**. Drafts wait in **Approvals**. Work starts only when you ask, and counts towards your plan's limits in that app. The daily schedule and the Jarvis chat page still need an AI key.
 
 How it works: `/mcp` is a remote MCP server with OAuth sign-in. Your password here and your account there are never shared. Disconnect an app in **Integrations** at any time.
