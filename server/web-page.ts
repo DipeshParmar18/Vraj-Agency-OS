@@ -1,4 +1,5 @@
 import { lookup } from 'node:dns';
+import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
 
@@ -37,12 +38,14 @@ const safeLookup: LookupFunction = (host, _options, cb) => {
 
 const MAX_BYTES = 1_500_000;
 
-function get(u: URL): Promise<{ status: number; location?: string; type: string; body: string }> {
+interface Answer { status: number; location?: string; type: string; robots: string; body: string }
+function get(u: URL): Promise<Answer> {
   return new Promise((resolve, reject) => {
-    const req = httpsRequest(u, { lookup: safeLookup, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AgencySiteReview/1.0)', Accept: 'text/html' } }, (res) => {
+    const send = u.protocol === 'http:' ? httpRequest : httpsRequest;
+    const req = send(u, { lookup: safeLookup, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AgencySiteReview/1.0)', Accept: 'text/html,*/*;q=0.5' } }, (res) => {
       const chunks: Buffer[] = [];
       let size = 0;
-      const finish = () => resolve({ status: res.statusCode ?? 0, location: res.headers.location, type: res.headers['content-type'] ?? '', body: Buffer.concat(chunks).toString('utf8') });
+      const finish = () => resolve({ status: res.statusCode ?? 0, location: res.headers.location, type: res.headers['content-type'] ?? '', robots: String(res.headers['x-robots-tag'] ?? ''), body: Buffer.concat(chunks).toString('utf8') });
       res.on('data', (c: Buffer) => {
         size += c.length;
         chunks.push(c);
@@ -82,20 +85,32 @@ export function summarizeHtml(html: string) {
   };
 }
 
-/** Opens a page and follows its redirects. Without `website`, a redirect may lead to another public site. */
-export async function openPage(url: string, website?: string) {
+/** Opens an address and follows its redirects. Without `website`, a redirect may lead to another public site. */
+export async function openFile(url: string, website?: string) {
   let u = assertAllowedUrl(url, website ?? url);
   for (let hop = 0; hop < 5; hop++) {
-    const r = await get(u);
+    const started = Date.now(), r = await get(u);
     if (r.status >= 300 && r.status < 400 && r.location) {
       const next = new URL(r.location, u).href;
       u = assertAllowedUrl(next, website ?? next);
       continue;
     }
-    if (!/html/i.test(r.type)) throw new Error(`That address returned ${r.type || 'no content type'}, not a web page (status ${r.status}).`);
-    return { url: u.href, status: r.status, html: r.body };
+    return { url: u.href, status: r.status, type: r.type, robots: r.robots, body: r.body, ms: Date.now() - started };
   }
   throw new Error('Too many redirects.');
+}
+export type Opened = Awaited<ReturnType<typeof openFile>>;
+
+export async function openPage(url: string, website?: string) {
+  const r = await openFile(url, website);
+  if (!/html/i.test(r.type)) throw new Error(`That address returned ${r.type || 'no content type'}, not a web page (status ${r.status}).`);
+  return { url: r.url, status: r.status, html: r.body };
+}
+
+/** Where the plain http address of a site leads. Null when it does not answer, which is safe too. */
+export async function httpLeadsTo(host: string): Promise<string | null> {
+  try { const r = await get(new URL(`http://${host}/`)); return r.status >= 300 && r.status < 400 && r.location ? new URL(r.location, `http://${host}/`).href : `http://${host}/`; }
+  catch { return null; }
 }
 
 export async function readWebPage(url: string, website: string) {

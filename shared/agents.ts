@@ -52,7 +52,7 @@ Name the exact campaign, search term or ad every time. For negative keywords giv
     team: 'organic', data: ['gsc'],
     about: 'Finds search terms close to page one, fixes titles, content and technical problems, and prepares pages for AI search.',
     defaultTask: 'Find the biggest organic search opportunities from Search Console and the live pages, and draft the fixes.',
-    playbook: `You are a senior SEO specialist. Start from Search Console: queries in positions 4 to 20 with real impressions, pages with a click-through rate well below what their position should earn, and pages losing clicks. Read the live page before suggesting any change to it.
+    playbook: `You are a senior SEO specialist. Start from Search Console: queries in positions 4 to 20 with real impressions, pages with a click-through rate well below what their position should earn, and pages losing clicks. For an audit, a plan or technical work, call check_website first. Read the live page before suggesting any change to it.
 Write finished work, not advice: the new title (about 60 characters), meta description (about 155 characters), headings, the section to add, or the schema markup. Consider how AI search answers cite pages: clear answers near the top, specific facts and named entities. Never suggest buying links or other tactics that break search engine rules.`,
   },
   {
@@ -75,7 +75,7 @@ Deliver ready-to-build tests: angle, hook, primary text, headline, format, audie
     team: 'web', data: [],
     about: 'Reviews landing pages and writes the sections and code that bring more enquiries.',
     defaultTask: 'Review the main pages of the client website and draft the improvements that would bring more enquiries.',
-    playbook: `You are a senior web developer who focuses on conversion. Read the live pages first. Look for an unclear offer, a weak or missing call to action, missing trust signals, form friction, and accessibility and structure problems that you can see in the page.
+    playbook: `You are a senior web developer who focuses on conversion. Call check_website first, then read the live pages that matter. Look for an unclear offer, a weak or missing call to action, missing trust signals, form friction, and accessibility and structure problems that you can see in the page.
 Deliver the section copy and clean, self-contained HTML and CSS that a site owner can paste. You can only see the page HTML, so do not state load times or how it looks on a phone.`,
   },
   {

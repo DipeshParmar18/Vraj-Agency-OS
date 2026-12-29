@@ -125,7 +125,7 @@ describe('working through an AI app', () => {
   it('offers no way to approve, start paid runs or switch agents', async () => {
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name);
-    expect(names).toEqual(expect.arrayContaining(['list_tasks', 'start_work', 'finish_work', 'find_businesses', 'save_draft', 'get_client']));
+    expect(names).toEqual(expect.arrayContaining(['list_tasks', 'start_work', 'finish_work', 'find_businesses', 'save_draft', 'get_client', 'check_website']));
     for (const n of ['run_agent', 'set_agent', 'update_task']) expect(names).not.toContain(n);
     expect(new Set(names).size).toBe(names.length);
     expect(client.getInstructions()).toContain('start_work');

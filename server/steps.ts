@@ -11,6 +11,7 @@ export function stepText(name: string, input: unknown): string {
     case 'get_client': return 'Reading the client brief';
     case 'get_performance': return `Reading the figures from ${SOURCES[String(i.source)] ?? 'the data source'}`;
     case 'read_web_page': return `Reading the page ${cut(i.url)}`;
+    case 'check_website': return 'Checking the whole website';
     case 'list_leads': return 'Reading the leads already saved';
     case 'find_businesses': return `Searching the map: ${cut(i.type)} in ${cut(i.city)}`;
     case 'add_found_lead': return 'Saving a new lead';

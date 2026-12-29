@@ -13,6 +13,7 @@ import { must } from './http.js';
 import { findPlaces } from './places.js';
 import { checkLeadSite } from './site-check.js';
 import { readWebPage } from './web-page.js';
+import { reportForAgent, websiteReport } from './website-report.js';
 
 const out = (data: unknown) => JSON.stringify(data);
 const sourceEnum = z.enum(['google_ads', 'gsc', 'ga4', 'clarity']);
@@ -102,6 +103,10 @@ export function clientTools(c: ToolContext & { client: { id: string; website: st
         if (!client.website) throw new Error('No website is saved for this client.');
         return out(await readWebPage(url, client.website));
       },
+    }),
+    tool({
+      name: 'check_website', description: 'Checks the client\'s whole website: robots.txt, sitemap and up to 15 pages. Returns the problems with the pages they are on, and what it could not check. Call it before any audit, SEO plan or website work, and report only problems that it or read_web_page shows. A check from the last day is reused.',
+      inputSchema: z.object({}), run: async () => out(reportForAgent(await websiteReport(db, client, true))),
     }),
     tool({
       name: 'save_draft', description: 'Saves one finished piece of work for the owner to approve. Nothing goes live from here. Use one call for each separate change.',
