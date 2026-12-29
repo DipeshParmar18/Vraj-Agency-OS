@@ -1,6 +1,7 @@
-import { Bot, Copy } from 'lucide-react';
+import { Bot, Copy, Download, ExternalLink } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { START_WORDS } from '../../shared/apps.js';
+import { claudeLink, setupFile } from '../../shared/setup-file.js';
 import { when } from '../lib/format.js';
 import { isDemo, serverCall, useQuery, refresh } from '../lib/store.js';
 import { attempt, Loading, Notice, Panel, sure } from './bits.js';
@@ -13,9 +14,17 @@ const Copyable = ({ text }: { text: string }) => (
 );
 const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noopener noreferrer">{children}</a>;
 
+const download = (address: string) => attempt(async () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([setupFile(address)], { type: 'application/octet-stream' }));
+  a.download = 'Set-up-Agency.cmd';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}, 'Downloaded');
+
 const GUIDES: { id: string; name: string; about: string; steps: ReactNode[] }[] = [
   { id: 'claude', name: 'Claude', about: 'Works on every Claude plan. The free plan allows one custom connector.', steps: [
-    <>Open <Out to="https://claude.ai/customize/connectors">Connectors in Claude</Out>. Choose <b>Add</b>, then <b>Add custom connector</b>, and paste the address.</>,
+    <>Check the address, and press <b>Continue</b> or <b>Add</b>.</>,
     <>Press <b>Connect</b>, then <b>Allow</b> on the page that opens.</>,
     <>In a new Claude chat, type <b>{START_WORDS}</b>.</>,
   ] },
@@ -51,9 +60,16 @@ export function AiApps() {
         <div><div className="seg" role="group" aria-label="AI app">{GUIDES.map((g) => <button key={g.id} aria-pressed={g.id === id} onClick={() => setId(g.id)}>{g.name}</button>)}</div></div>
         <p className="muted small">{guide.about}</p>
         <ol className="howto">
-          <li><span>Copy this address.</span><Copyable text={data.address} /></li>
+          {id === 'claude'
+            ? <li><span>Open the Claude form. It is already filled in.</span><a className="btn primary" style={{ marginTop: 6 }} href={claudeLink(data.address)} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} aria-hidden />Connect Claude</a></li>
+            : <li><span>Copy this address.</span><Copyable text={data.address} /></li>}
           {guide.steps.map((s, i) => <li key={`${id}${i}`}><span>{s}</span></li>)}
         </ol>
+        <div className="stack">
+          <p><b>One setup for all three.</b> On a Windows computer, this file adds your agency to the ChatGPT and Antigravity apps it finds, and opens the Claude form. You still press <b>Allow</b> once in each app.</p>
+          <div><button type="button" className="btn" onClick={() => download(data.address)}><Download size={15} aria-hidden />Download setup for Windows</button></div>
+          <p className="muted small">It downloads nothing else, holds no password or key, and keeps a copy of any settings it changes. Windows may ask before it opens the file, because it is not signed by a publisher.</p>
+        </div>
         <p className="muted small">The app can read your agency and save drafts and leads. It cannot approve, send, or change invoices or settings. The work counts towards your plan's limits in that app.</p>
       </div>
     </Panel>

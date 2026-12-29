@@ -1,0 +1,17 @@
+# Tests the Windows setup file on Windows, only when it changes.
+name: Setup file on Windows
+on:
+  push:
+    paths: [shared/setup-file.ts, tests/setup-file.test.ts, .github/workflows/setup-file.yml]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx vitest run tests/setup-file.test.ts
