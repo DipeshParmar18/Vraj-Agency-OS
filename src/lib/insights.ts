@@ -26,3 +26,13 @@ export function clientInsights(i: { client: Client; tasks: Task[]; goals: GoalPr
   return out.sort((a, b) => ORDER[a.tone] - ORDER[b.tone]);
 }
 export const isFlag = (i: Insight) => i.tone !== 'info';
+
+/** What needs the owner now, in words that can be read aloud. It works without an AI. */
+export function needsYou(clients: { name: string; status: string; insights: Insight[] }[], waiting: { title: string }[]): string {
+  const flags = clients.filter((c) => c.status !== 'ended').flatMap((c) => c.insights.filter(isFlag).map((i) => ({ ...i, name: c.name }))).sort((a, b) => ORDER[a.tone] - ORDER[b.tone]);
+  if (!flags.length && !waiting.length) return 'Nothing needs you right now. No drafts are waiting, and no client has a flag.';
+  return [
+    waiting.length && `${plural(waiting.length, 'draft is', 'drafts are')} waiting for your decision. The newest is: ${waiting[0].title}.`,
+    flags.length && `${plural(flags.length, 'flag needs', 'flags need')} a look. ${flags.slice(0, 3).map((f) => `${f.name}: ${f.title}.`).join(' ')}`,
+  ].filter(Boolean).join(' ');
+}

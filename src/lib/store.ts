@@ -92,9 +92,9 @@ export const api = <T,>(path: string, body: object = {}): Promise<T> => (isDemo 
 
 export type JarvisEvent = { type: 'start'; conversation_id: string } | { type: 'text'; text: string } | { type: 'tool'; name: string } | { type: 'done' } | { type: 'error'; error: string };
 
-export async function askJarvis(conversationId: string | null, message: string, onEvent: (e: JarvisEvent) => void, signal: AbortSignal) {
+export async function askJarvis(conversationId: string | null, message: string, onEvent: (e: JarvisEvent) => void, signal: AbortSignal, spoken = false) {
   if (isDemo) return demoJarvis(conversationId, message, onEvent);
-  const res = await send('jarvis', 'POST', { conversation_id: conversationId, message }, signal);
+  const res = await send('jarvis', 'POST', { conversation_id: conversationId, message, spoken }, signal);
   if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? 'Jarvis could not be reached.');
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '', finished = false;

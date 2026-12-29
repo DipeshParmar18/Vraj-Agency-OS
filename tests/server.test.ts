@@ -588,6 +588,20 @@ describe('agents', () => {
     await as(pg, server, "delete from tasks where title = 'Write the SEO plan'");
   });
 
+  it('changes something by voice only after a yes to what Jarvis said', async () => {
+    const { POST } = await import('../api/jarvis.js');
+    const task = { client_id: null, agent_id: 'seo', title: 'Spoken task', due_date: null };
+    const made = () => as(pg, server, "select id from tasks where title = 'Spoken task'");
+    gemini = [use('create_task', task), say('I will add a spoken task for Captain America. Yes?')];
+    const first = await (await POST(post({ conversation_id: null, message: 'Add a spoken task', spoken: true }))).text();
+    expect(await made()).toHaveLength(0);
+    expect(sent[0].systemInstruction.parts[0].text).toContain('read aloud');
+    gemini = [use('create_task', task), say('Added.')];
+    await (await POST(post({ conversation_id: first.match(/"conversation_id":"([^"]+)"/)![1], message: 'Yes', spoken: true }))).text();
+    expect(await made()).toHaveLength(1);
+    await as(pg, server, "delete from tasks where title = 'Spoken task'");
+  });
+
   it('uses Claude only for the agents picked, only when allowed, and only up to the limit', async () => {
     const { POST } = await import('../api/jarvis.js');
     const chat = async () => (await POST(post({ conversation_id: null, message: 'Hi' }))).text();
