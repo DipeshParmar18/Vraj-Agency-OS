@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { agentById } from '../shared/agents.js';
-import { claudeBusy } from '../shared/tasks.js';
+import { claudeWorks } from '../shared/tasks.js';
 import type { ChatMessage, Tool } from './ai.js';
 import { aiFor } from './claude.js';
 import { internalAuth } from './crypto.js';
@@ -31,7 +31,7 @@ export const taskText = (t: { title: string; details: string }) => [t.title, t.d
 
 /** A task that an agent can start on now. Otherwise it says why not. */
 export async function readyTask(db: SupabaseClient, id: string) {
-  const t = must(await db.from('tasks').select('id, title, details, agent_id, client_id, status, claude_asked_at').eq('id', id).limit(1))[0];
+  const t = must(await db.from('tasks').select('id, title, details, agent_id, client_id, status, claude_asked_at, claude_taken').eq('id', id).limit(1))[0];
   if (!t) throw new HttpError(404, 'That task was not found.');
   if (!t.agent_id) throw new HttpError(400, 'Give this task to an agent first.');
   if (t.status !== 'open' && t.status !== 'in_progress') throw new HttpError(409, 'Move this task back to To do first.');
@@ -45,7 +45,7 @@ export async function readyTask(db: SupabaseClient, id: string) {
 /** Gives one task to its agent, which works on it here in the app. */
 export async function runTask(db: SupabaseClient, id: string): Promise<string> {
   const t = await readyTask(db, id);
-  if (claudeBusy(t)) throw new HttpError(409, 'Claude is already working on this task.');
+  if (claudeWorks(t)) throw new HttpError(409, 'Claude is already working on this task.');
   const agent = agentById(t.agent_id);
   let job: string;
   try { job = await enqueue(db, { agent_id: t.agent_id, client_id: agent?.perClient ? t.client_id : null, instruction: taskText(t), task_id: t.id, trigger: 'owner' }); }
