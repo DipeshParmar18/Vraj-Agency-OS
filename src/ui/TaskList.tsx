@@ -7,6 +7,7 @@ import type { Task } from '../lib/types.js';
 import { useTeam } from '../lib/team.js';
 import { AgentIcon, attempt, Tag } from './bits.js';
 import { RunTask, useRuns } from './RunTask.js';
+import { TaskResult, useTaskLeads } from './TaskResult.js';
 import { TaskForm } from './forms.js';
 
 const RANK = { high: 0, medium: 1, low: 2 };
@@ -16,7 +17,7 @@ export function TaskList({ tasks, showClient }: { tasks: Task[]; showClient?: bo
   const { nameOf } = useClientNames();
   const { agentName } = useTeam();
   const [editing, setEditing] = useState<Task | null>(null);
-  const runs = useRuns();
+  const runs = useRuns(), leads = useTaskLeads();
   return (
     <div className="list">
       {tasks.map((t) => {
@@ -31,6 +32,7 @@ export function TaskList({ tasks, showClient }: { tasks: Task[]; showClient?: bo
             {late && <Tag tone="bad">Overdue</Tag>}
             {t.status !== 'open' && t.status !== 'done' && <Tag tone={t.status === 'approved' ? 'good' : 'info'}>{stageName(t.status)}</Tag>}
             {t.priority === 'high' && t.status !== 'done' && <Tag tone="warn">High</Tag>}
+            <TaskResult task={t} jobs={runs} leads={leads} />
             <RunTask task={t} jobs={runs} wide />
             <button className="btn plain" onClick={() => setEditing(t)}>Edit</button>
           </div>

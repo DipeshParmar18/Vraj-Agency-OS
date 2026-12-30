@@ -97,6 +97,7 @@ export function LeadForm({ lead, onClose, onDeleted }: { lead?: Lead; onClose: (
           <Field label="Email"><input name="email" type="email" defaultValue={lead?.email} /></Field>
           <Field label="Phone"><input name="phone" type="tel" defaultValue={lead?.phone} /></Field>
           <Field label="Website"><input name="website" inputMode="url" defaultValue={lead?.website} /></Field>
+          <Field label="City"><input name="city" maxLength={100} defaultValue={lead?.city} /></Field>
           <Field label="Interested in"><input name="interest" defaultValue={lead?.interest} /></Field>
           <Field label="Stage"><select name="stage" defaultValue={lead?.stage ?? 'new'}>{STAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
           <Field label="Value"><input name="value" type="number" min={0} step="any" defaultValue={lead?.value ?? ''} /></Field>

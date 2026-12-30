@@ -5,12 +5,14 @@ import type { GoalProgress } from '../shared/health.js';
 import { SCORE_DAYS, scorecard } from '../shared/scorecard.js';
 import { TASK_STAGES, type TaskStage } from '../shared/tasks.js';
 import { balanceOf, invoiceTotals, proposalTotals, type Agreement, type Invoice, type Payment, type Proposal } from '../shared/deals.js';
-import { BUSINESS_TYPES, placeLead, type Place } from '../shared/places.js';
+import { BUSINESS_TYPES, placeLead, webLead, type Place } from '../shared/places.js';
 import { FINDINGS, hasContact, PARTS, scoreLead, verdict } from '../shared/sales.js';
 import { compare, daysAgo, type MetricRow, type SourceId } from '../shared/metrics.js';
 import { tool } from './ai.js';
+import { HttpError } from './env.js';
 import { must } from './http.js';
-import { findPlaces } from './places.js';
+import { knownLeads } from './leads.js';
+import { findPlaces, webAddress } from './places.js';
 import { checkLeadSite } from './site-check.js';
 import { readWebPage } from './web-page.js';
 import { reportForAgent, websiteReport } from './website-report.js';
@@ -54,6 +56,10 @@ export interface ToolContext {
   db: SupabaseClient;
   agentId: string;
   jobId?: string;
+  /** The task this work is for. Leads found for it are shown with it. */
+  taskId?: string | null;
+  /** True when the agent runs in an app that can search the web. Without that, a model could only make businesses up. */
+  web?: boolean;
   /** Fixed by the server. An agent working on one client cannot reach another. */
   client: { id: string; website: string } | null;
 }
@@ -115,13 +121,13 @@ export function clientTools(c: ToolContext & { client: { id: string; website: st
   ];
 }
 
-const SEARCHES = 5, NEW_LEADS = 10; // for each run, to be fair to the free map service and to the owner's time
+const SEARCHES = 5, NEW_LEADS = 100, BATCH = 25; // for each run, to be fair to the free map service and to the owner's time
 
 interface Found { place: Place; type: string; area: string }
 /** What one run has searched for, found and added. */
 export interface SearchMemory {
-  /** Records one more search or new lead, and returns how many there are now. */
-  count(kind: 'search' | 'lead'): Promise<number>;
+  /** Records more searches or new leads, and returns how many there are now. */
+  count(kind: 'search' | 'lead', more?: number): Promise<number>;
   keep(places: Place[], type: string, area: string): Promise<void>;
   find(businessId: string): Promise<Found | undefined>;
 }
@@ -129,15 +135,48 @@ export interface SearchMemory {
 function runMemory(): SearchMemory {
   const found = new Map<string, Found>(), counts = { search: 0, lead: 0 };
   return {
-    count: async (kind) => ++counts[kind],
+    count: async (kind, more = 1) => (counts[kind] += more),
     keep: async (places, type, area) => { for (const place of places) found.set(place.id, { place, type, area }); },
     find: async (id) => found.get(id),
   };
 }
 
+const webFind = z.object({
+  company: z.string().trim().min(2).max(200),
+  source_url: z.string().url().max(500).refine((u) => /^https?:/i.test(u), 'Use a web address.').describe('The page where you read these details'),
+  city: z.string().max(100).default(''), phone: z.string().max(60).default(''), email: z.union([z.literal(''), z.email()]).default(''), website: z.string().max(300).default(''),
+  contact: z.string().max(200).default('').describe('The owner or manager and their role, if a page names them'),
+  interest: z.string().max(200).describe('The agency service that may fit'),
+  seen: z.string().max(500).default('').describe('What you saw that shows a need, in one line'),
+  score: z.object({ need: level, pay: level, reach: level, fit: level, timing: level, reason: z.string().max(300) }).optional().describe('The same levels as score_lead. Leave out when you have no evidence yet'),
+});
+
+/** Saves businesses that an agent read about on real pages. It never saves the same business twice. */
+const saveWebLeads = (c: ToolContext, memory: SearchMemory) => tool({
+  name: 'save_web_leads', description: `Saves businesses you found on web pages as new leads, up to ${BATCH} in one call and ${NEW_LEADS} for each run. The owner sees them at once, with the page each one came from. Save only real businesses and details you read on source_url or their own website, and leave a field empty when you did not see it. Each needs a phone, email or website. Businesses that are already leads are skipped.`,
+  inputSchema: z.object({ leads: z.array(webFind).min(1).max(BATCH) }),
+  run: async ({ leads }) => {
+    const known = await knownLeads(c.db), skipped: { company: string; reason: string }[] = [], fresh: object[] = [];
+    for (const { score, interest, ...w } of leads) {
+      const row = webLead({ ...w, website: webAddress(w.website) }, daysAgo(0));
+      if (known.has(row)) { skipped.push({ company: w.company, reason: 'This business is already a lead.' }); continue; }
+      if (!hasContact(row) && !row.website) { skipped.push({ company: w.company, reason: 'It has no phone, email or website.' }); continue; }
+      known.add(row);
+      const { reason, ...levels } = score ?? { reason: '', need: 0, pay: 0, reach: 0, fit: 0, timing: 0 };
+      const scored = score ? scoreLead({ ...levels, reach: hasContact(row) ? levels.reach : 0 }, reason) : { score: null, score_reason: '' };
+      fresh.push({ ...row, interest, ...scored, task_id: c.taskId ?? null });
+    }
+    if (!fresh.length) return out({ saved: [], skipped });
+    if (await memory.count('lead', fresh.length) > NEW_LEADS) throw new Error(`A run can save ${NEW_LEADS} leads at most, and this would be more. Nothing from this call was saved.`);
+    const saved = must(await c.db.from('leads').insert(fresh).select('id, company, score')) as { id: string; company: string; score: number | null }[];
+    return out({ saved: saved.map(({ id, ...l }) => ({ lead_id: id, ...l })), skipped });
+  },
+});
+
 export function salesTools(c: ToolContext, memory = runMemory()) {
   const { db } = c;
   return [
+    ...(c.web ? [saveWebLeads(c, memory)] : []),
     tool({
       name: 'list_leads', description: 'Open leads in the pipeline, newest first, with the drafts already written for them.', inputSchema: z.object({}),
       run: async () => {
@@ -154,7 +193,7 @@ export function salesTools(c: ToolContext, memory = runMemory()) {
       inputSchema: z.object({ type: z.string().min(2).max(60).describe(`Best results with one of: ${Object.keys(BUSINESS_TYPES).join(', ')}. Other words are looked for in business names.`), city: z.string().min(2).max(100) }),
       run: async ({ type, city }) => {
         if (await memory.count('search') > SEARCHES) throw new Error('That is enough searches for this run. Work with what you found.');
-        const { area, places: all } = await findPlaces(type, city);
+        const { area, places: all } = await findPlaces(type, city).catch((e) => { throw c.web && e instanceof HttpError && e.status === 503 ? new Error(`${e.message} Do not wait for it: search the web instead, and save what you find with save_web_leads.`) : e; });
         const places = all.slice(0, RECENT);
         await memory.keep(places, type, area);
         // Contact details stay out here too. They are added when the lead is saved.
@@ -168,9 +207,9 @@ export function salesTools(c: ToolContext, memory = runMemory()) {
         const hit = await memory.find(business_id);
         if (!hit) throw new Error('Use a business_id that find_businesses returned.');
         const row = placeLead(hit.place, hit.type, hit.area, daysAgo(0));
-        if (must(await db.from('leads').select('id').eq('company', row.company).limit(1)).length) return out({ saved: false, reason: 'This business is already a lead.' });
+        if ((await knownLeads(db)).has(row)) return out({ saved: false, reason: 'This business is already a lead.' });
         if (await memory.count('lead') > NEW_LEADS) throw new Error('That is enough new leads for this run.');
-        const { id } = must(await db.from('leads').insert({ ...row, interest }).select('id').single());
+        const { id } = must(await db.from('leads').insert({ ...row, interest, task_id: c.taskId ?? null }).select('id').single());
         return out({ saved: true, lead_id: id });
       },
     }),

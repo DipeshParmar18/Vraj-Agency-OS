@@ -5,6 +5,7 @@ const time = (at: string) => new Date(at).toLocaleTimeString([], { hour: '2-digi
 /** What an agent is doing now, or did, step by step, and what the senior agent said about it. */
 export function RunDetails({ job }: { job: Job }) {
   const steps = job.steps ?? [], busy = job.status === 'queued' || job.status === 'running';
+  if (!busy && !steps.length && job.review_score == null) return null;
   return (
     <div className="run">
       {busy && <span className="small" role="status">{steps.length ? `${steps.at(-1)!.text}…` : 'Waiting to start…'}</span>}

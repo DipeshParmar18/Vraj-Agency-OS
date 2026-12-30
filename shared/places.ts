@@ -38,9 +38,16 @@ export const BUSINESS_TYPES: Record<string, string[]> = {
 export const POPULAR_TYPES = ['Dentists', 'Clinics and doctors', 'Hotels', 'Restaurants', 'Gyms', 'Beauty salons', 'Estate agents', 'Schools', 'Clothing shops', 'Jewellers'];
 export const POPULAR_CITIES = ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot', 'Mumbai', 'Pune'];
 
+/** A business that an agent found on a web page. */
+export interface WebFind { company: string; source_url: string; city: string; phone: string; email: string; website: string; contact: string; seen: string }
+export const webLead = (w: WebFind, today: string) => ({
+  name: w.company, company: w.company, city: w.city, source_url: w.source_url, phone: w.phone, email: w.email, website: w.website,
+  notes: [`Found on the web on ${today}: ${w.source_url}`, w.contact && `Contact: ${w.contact}`, w.seen && `Seen: ${w.seen}`, !w.website && 'No website was found. Check on Google before saying they have none.'].filter(Boolean).join('\n'),
+});
+
 /** The lead that is saved for a business. The notes say where it came from, because the Sales agent reads them. */
 export const placeLead = (p: Place, type: string, area: string, today: string, service = '') => ({
-  name: p.name.slice(0, 200), company: p.name.slice(0, 200), phone: p.phone, email: p.email, website: p.website,
+  name: p.name.slice(0, 200), company: p.name.slice(0, 200), city: area.slice(0, 100), source_url: p.map, phone: p.phone, email: p.email, website: p.website,
   notes: [`Found on OpenStreetMap on ${today}. Search: ${type} in ${area}.`, p.address && `Address: ${p.address}.`,
     !p.website && 'The map lists no website. Check on Google before saying they have none.', service && `Service to offer: ${service}.`].filter(Boolean).join('\n'),
 });

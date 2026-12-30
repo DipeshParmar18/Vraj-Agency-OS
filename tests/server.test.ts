@@ -238,6 +238,23 @@ describe('finding businesses', () => {
     expect(placeLead(place, 'Dentists', 'Ahmedabad', '2026-12-27').notes).not.toContain('Service to offer');
   });
 
+  it('offers web leads only where the agent can search the web', async () => {
+    const { salesTools } = await import('../server/tools.js');
+    const names = (web?: boolean) => salesTools({ db: adminDb(), agentId: 'sales', client: null, web }).map((t) => t.name);
+    expect(names()).not.toContain('save_web_leads');
+    expect(names(true)).toContain('save_web_leads');
+  });
+
+  it('writes a lead list that a spreadsheet opens safely', async () => {
+    const { leadsCsv } = await import('../src/lib/csv.js');
+    const lead = { name: '=HYPERLINK("x")', phone: '+1 (817) 555-0117', email: '', website: '', interest: '+SUM(1)', score: null, score_reason: '', notes: 'Line one\nLine two' } as any;
+    const text = leadsCsv([lead]);
+    expect(text).toContain(`"'=HYPERLINK(""x"")"`);
+    expect(text).toContain('"+1 (817) 555-0117"');
+    expect(text).toContain(`"'+SUM(1)"`);
+    expect(text).toContain('"Line one\nLine two"');
+  });
+
   it('lets the Sales agent save a found business once, without seeing its contact details', async () => {
     const { salesTools } = await import('../server/tools.js');
     const tools = salesTools({ db: adminDb(), agentId: 'sales', client: null }) as any[];

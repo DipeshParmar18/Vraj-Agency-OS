@@ -162,6 +162,8 @@ They cannot search the web, change ad accounts, publish to websites or send mess
 
 The **Sales** section works without an AI: find businesses on a free map (pick a type, a city and the service to offer, then filter the results), check a website, score the lead, and start from a ready first message. A lead is qualified at 70 or more out of 100, and only with a contact and a need. The standard is in `shared/sales.ts`.
 
+When the Sales agent works through a connected AI app, it can also search the web and save what it finds straight into **Sales**, each lead with the page it came from. It never saves the same business twice, and saves at most 100 for each run. Open a task (**See leads** on its card) for the agent's summary, all its leads and a file for Excel.
+
 ## From a lead to the final payment
 
 **Lead to payment** in the menu lists every step and what is waiting in each. None of it needs an AI or a paid service. The sums, dates and standard texts are in `shared/deals.ts`.

@@ -11,7 +11,7 @@ import { draftsOf, PASS, REDOS, review, showDrafts, type Review } from './review
 import { stepLog, stepText } from './steps.js';
 import { clientTools, improveDraft, jarvisTools, salesTools } from './tools.js';
 
-interface Job { id: string; agent_id: string; client_id: string | null; instruction: string }
+interface Job { id: string; task_id?: string | null; agent_id: string; client_id: string | null; instruction: string }
 
 /** Adds work to the queue. The caller then calls kickWorker(). */
 export async function enqueue(db: SupabaseClient, job: { agent_id: string; client_id: string | null; instruction?: string; task_id?: string; trigger: 'owner' | 'jarvis' | 'schedule' | 'revision' }): Promise<string> {
@@ -74,7 +74,7 @@ async function runJob(db: SupabaseClient, job: Job, timeoutMs: number): Promise<
   const deadline = Date.now() + timeoutMs, left = () => deadline - Date.now();
   const agent = agentById(job.agent_id);
   if (!agent) throw new HttpError(400, 'Unknown agent.');
-  const base = { db, agentId: agent.id, jobId: job.id, client: null };
+  const base = { db, agentId: agent.id, jobId: job.id, taskId: job.task_id, client: null };
   let tools: Tool[];
   if (agent.id === 'jarvis') tools = jarvisTools(base, null); // a briefing only reads, so it cannot start more work
   else if (agent.id === 'sales') tools = salesTools(base);

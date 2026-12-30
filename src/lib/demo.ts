@@ -40,6 +40,14 @@ const leads: Lead[] = [
   { name: 'Sample Lead Four', company: 'Yoga studio', interest: 'Social media', stage: 'won', value: 18000, phone: '+91 00000 00002', ...scoreLead({ need: 2, pay: 1, reach: 2, fit: 1, timing: 0 }, 'Small scope, quick decision.') },
 ].map((l, i) => ({ id: id(), email: '', phone: '', website: '', notes: '', created_at: ago(20 + i * 40), ...l }) as Lead);
 
+// A finished lead task, so the preview shows what the agent delivers.
+const leadTask = { id: id(), client_id: null, title: 'Find new roofing leads in Sample State', details: '', agent_id: 'sales', status: 'review', priority: 'high', due_date: daysAgo(0), created_by: 'owner', created_at: ago(5) } as Task;
+tasks.push(leadTask);
+leads.push(...([['Example Roofing One', 'Sample City', 'office@example.com', 2, 2], ['Example Roofing Two', 'Sample Town', '', 2, 1], ['Example Roofing Three', 'Sample City', '', 1, 0]] as const).map(([name, city, email, need, pay], i) => ({
+  id: id(), name, company: name, city, email, phone: `+1 000 000 000${i + 1}`, website: 'https://example.com/', source_url: 'https://example.com/', task_id: leadTask.id, interest: 'Website and SEO', stage: 'new', value: 0,
+  ...scoreLead({ need, pay, reach: 1, fit: 2, timing: 0 }, 'The website has no enquiry form.'), notes: `Found on the web on ${daysAgo(0)}: https://example.com/\nSeen: no enquiry form`, created_at: ago(4),
+}) as Lead));
+
 const work: WorkItem[] = [
   { agent_id: 'google_ads', client_id: C.solar, category: 'Negative keywords', title: 'Block 6 job and DIY searches in the Residential campaign', impact: 5, effort: 1, status: 'pending', created_at: ago(3),
     summary: 'These searches took ₹8,420 in 30 days with no conversions. Blocking them moves that spend to buyers.',
@@ -64,6 +72,8 @@ const jobs: Job[] = [
   { agent_id: 'seo', task_id: tasks[1].id, client_id: C.dental, trigger: 'jarvis', status: 'done', created_at: ago(6), finished_at: ago(6), result: 'Reviewed Search Console and the implants page. Drafted a new title and description.', review_score: 8, review_note: 'Specific and ready to use. The new title matches what people search for.',
     steps: ['Reading the task', 'Reading the client brief', 'Reading the figures from Search Console', 'Writing a draft: Rewrite the title and description on the implants page', 'A senior agent checks the work', 'Score: 8 of 10'].map((text) => ({ at: ago(6), text })) },
 ].map((j) => ({ id: id(), instruction: '', error: '', ...j }) as Job);
+
+jobs.push({ id: id(), agent_id: 'sales', task_id: leadTask.id, client_id: null, instruction: leadTask.title, trigger: 'owner', status: 'done', error: '', created_at: ago(5), finished_at: ago(4), result: 'Read the websites of 9 roofers and saved the 3 that fit. **Example Roofing One** is ready for a first message. The other two are worth keeping in touch with.' } as Job);
 
 const metrics: MetricRow[] = [];
 const wave = (day: number, base: number, growth: number, seed: number) => {

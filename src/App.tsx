@@ -30,6 +30,7 @@ import { Report, Reports } from './pages/Reports.js';
 import { AllLeads, FindLeads, FollowUps, Messages, Qualified, Sales } from './pages/Sales.js';
 import { SalesLead } from './pages/SalesLead.js';
 import { Settings } from './pages/Settings.js';
+import { TaskDetail } from './pages/TaskDetail.js';
 import { Tasks } from './pages/Tasks.js';
 import { Team } from './pages/Team.js';
 import { attempt, Empty, Loading, Notice, Toaster } from './ui/bits.js';
@@ -163,6 +164,7 @@ function Shell() {
               <Route path="flags" element={<Flags />} />
               <Route path="kpis" element={<Kpis />} />
               <Route path="tasks" element={<Tasks />} />
+              <Route path="tasks/:id" element={<TaskDetail />} />
               <Route path="team" element={<Team />} />
               <Route path="integrations" element={<Integrations />} />
               <Route path="settings" element={<Settings />} />
