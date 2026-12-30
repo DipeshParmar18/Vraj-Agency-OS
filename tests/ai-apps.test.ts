@@ -10,8 +10,6 @@ import { as, createDb, SECRET_KEY, supabaseFetch } from './fake-supabase.js';
 const server = { role: 'service_role' } as const;
 const APP = 'https://app.test', BACK = 'https://claude.ai/api/mcp/auth_callback';
 const verifier = 'v'.repeat(50), code_challenge = createHash('sha256').update(verifier).digest('base64url');
-const fires: Request[] = [];
-let fireStatus = 200;
 let pg: PGlite, cookie = '', clientId = '';
 const city = [{ lat: '29.7', lon: '-95.3', display_name: 'Houston, Texas', boundingbox: ['29.5', '30', '-95.6', '-95'] }];
 
@@ -28,7 +26,6 @@ beforeAll(async () => {
     const req = new Request(input, init), url = new URL(req.url);
     if (url.host === 'db.test') return supabaseFetch(pg, req);
     if (url.host === 'app.test') return route(req);
-    if (url.host === 'api.anthropic.com') { fires.push(req); return fireStatus === 200 ? Response.json({ type: 'routine_fire', claude_code_session_url: 'https://claude.ai/code/session_1' }) : Response.json({}, { status: fireStatus }); }
     if (url.host.includes('nominatim')) return Response.json(city);
     if (url.host.includes('overpass')) return Response.json({ elements: [1, 2].map((id) => ({ type: 'node', id, tags: { name: `Roofing ${id}`, phone: `+1 ${id}` } })) });
     throw new Error(`unexpected call to ${url.host}`);
@@ -252,79 +249,59 @@ describe('working through an AI app', () => {
   });
 });
 
-describe('starting Claude from the app', () => {
-  const FIRE = 'https://api.anthropic.com/v1/claude_code/routines/trig_01abcDEF/fire', TOKEN = `sk-ant-oat01-${'a1'.repeat(20)}`;
-  const post = (path: 'agents' | 'sources', body: object) => import(`../api/${path}.ts`).then(async ({ POST }) => {
-    const r = await POST(new Request(`${APP}/api/${path}`, { method: 'POST', headers: { cookie }, body: JSON.stringify(body) }));
+describe('handing tasks to Claude', () => {
+  const agents = async (body: object) => {
+    const r = await (await import('../api/agents.js')).POST(new Request(`${APP}/api/agents`, { method: 'POST', headers: { cookie }, body: JSON.stringify(body) }));
     return { status: r.status, body: await r.json() as any };
-  });
+  };
   const add = async (title: string, agent: string | null = 'sales') => (await as(pg, server, 'insert into tasks (title, agent_id) values ($1, $2) returning id', [title, agent]))[0].id as string;
-  const taskOf = async (id: string) => (await as(pg, server, 'select status, claude_asked_at, claude_taken, claude_url from tasks where id = $1', [id]))[0];
+  const taskOf = async (id: string) => (await as(pg, server, 'select status, claude_asked_at, claude_taken from tasks where id = $1', [id]))[0];
   let use: Awaited<ReturnType<typeof open>>['use'];
   const startNow = async () => (JSON.parse((await use('list_tasks')).text).start_now as { title: string }[]).map((t) => t.title);
 
   beforeAll(async () => {
     await as(pg, server, 'delete from tasks'); await as(pg, server, 'delete from app_links');
-    await as(pg, server, "update settings set working_app = null");
-  });
-
-  it('saves the token only when Claude is connected and accepts it', async () => {
-    const save = (more = {}) => post('sources', { action: 'claude_run', url: FIRE, token: TOKEN, ...more });
-    expect((await save({ url: 'https://api.anthropic.com.evil.test/v1/claude_code/routines/trig_01abcDEF/fire' })).body.error).toContain('not the Fire URL');
-    expect((await save({ token: 'nope' })).body.error).toContain('does not look like');
-    expect((await save()).body.error).toContain('Connect Claude first');
-    expect(fires.length).toBe(0);
+    await as(pg, server, 'update settings set working_app = null');
     ({ use } = await open((await swap((await signIn()).exchange)).body.access_token));
-    fireStatus = 401;
-    expect((await save()).body.error).toContain('did not accept');
-    expect((await call('/api/connect', undefined, { cookie })).body.claude_starts).toBe(false);
-    fireStatus = 200;
-    expect((await save()).status).toBe(200);
-    expect(fires.at(-1)!.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
-    expect((await call('/api/connect', undefined, { cookie })).body).toMatchObject({ working: 'claude', claude_starts: true });
-    expect(JSON.stringify([await as(pg, server, 'select * from ai_keys'), await as(pg, server, 'select * from audit_log')])).not.toContain(TOKEN);
   });
 
-  it('starts one run for an assigned task, and only one run takes it', async () => {
-    const before = fires.length, id = await add('Roofing leads');
-    expect((await Promise.all([post('agents', { task_id: id }), post('agents', { task_id: id })])).map((r) => r.status).sort()).toEqual([200, 409]);
-    expect(fires.length).toBe(before + 1);
-    expect(await fires.at(-1)!.text()).toBe(''); // nothing about the agency is sent
-    expect(await taskOf(id)).toMatchObject({ status: 'in_progress', claude_taken: false, claude_url: 'https://claude.ai/code/session_1' });
+  it('queues an assigned task with nothing to set up, and only one run takes it', async () => {
+    expect((await call('/api/connect', undefined, { cookie })).body).toMatchObject({ working: 'claude', claude_starts: true });
+    const id = await add('Roofing leads');
+    await add('Not handed over');
+    for (let i = 0; i < 2; i++) expect(await agents({ task_id: id })).toEqual({ status: 200, body: { started: 1, queued: true } });
+    expect(await taskOf(id)).toMatchObject({ status: 'open', claude_taken: false });
+    await as(pg, server, "update tasks set claude_asked_at = now() - interval '9 hours' where id = $1", [id]); // a night in the queue
     expect(await startNow()).toEqual(['Roofing leads']);
 
     const runs = await Promise.all([use('start_work', { task_id: id }), use('start_work', { task_id: id })]);
     expect(runs.map((r) => r.error).sort()).toEqual([false, true]);
+    expect((await use('start_work', { task_id: id })).text).toContain('Another run');
     expect(await startNow()).toEqual([]);
+    expect((await agents({ task_id: id })).status).toBe(409);
+
     const work_id = runs.find((r) => !r.error)!.text.match(/^work_id: (\S+)/)![1];
     await use('finish_work', { work_id, summary: 'Stopped, no city given.', completed: false });
     expect(await taskOf(id)).toMatchObject({ status: 'in_progress', claude_asked_at: null, claude_taken: false });
-    expect((await post('agents', { task_id: id })).status).toBe(200); // so it can be started again
+    expect((await agents({ task_id: id })).status).toBe(200); // so it can go in again
     await as(pg, server, "update tasks set status = 'done' where id = $1", [id]);
     expect((await taskOf(id)).claude_asked_at).toBeNull();
+    expect(await startNow()).toEqual([]);
   });
 
-  it('puts the task back when Claude cannot start, and lets a stuck one start again', async () => {
+  it('lets a stuck task start again', async () => {
     const id = await add('More leads');
-    fireStatus = 429;
-    expect((await post('agents', { task_id: id })).body.error).toContain('at its limit');
-    expect(await taskOf(id)).toMatchObject({ status: 'open', claude_asked_at: null });
-    fireStatus = 200;
-    expect((await post('agents', { task_id: id })).status).toBe(200);
-    expect((await post('agents', { task_id: id })).status).toBe(409);
-    await as(pg, server, "update tasks set claude_asked_at = now() - interval '61 minutes', claude_taken = true where id = $1", [id]);
-    expect((await post('agents', { task_id: id })).status).toBe(200);
+    await agents({ task_id: id });
+    await use('start_work', { task_id: id });
+    await as(pg, server, "update tasks set claude_asked_at = now() - interval '91 minutes' where id = $1", [id]);
+    expect((await agents({ task_id: id })).status).toBe(200);
     expect(await startNow()).toEqual(['More leads']);
   });
 
-  it('starts all waiting tasks with one run, and says which could not start', async () => {
+  it('hands over all waiting tasks, and says which could not go', async () => {
     await as(pg, server, 'delete from tasks');
     await add('A'); await add('B'); await add('No client', 'seo'); await add('Mine', null);
-    const before = fires.length, { body } = await post('agents', { start_tasks: true });
-    expect(body).toEqual({ started: 2, skipped: [{ title: 'No client', reason: expect.stringContaining('Choose a client') }] });
-    expect(fires.length).toBe(before + 1);
+    expect((await agents({ start_tasks: true })).body).toEqual({ started: 2, queued: true, skipped: [{ title: 'No client', reason: expect.stringContaining('Choose a client') }] });
     expect(await startNow()).toEqual(['A', 'B']);
-    expect((await post('sources', { action: 'remove_claude_run' })).status).toBe(200);
-    expect((await call('/api/connect', undefined, { cookie })).body.claude_starts).toBe(false);
   });
 });

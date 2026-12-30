@@ -13,8 +13,8 @@ const USED_UP = "Today's free AI requests are used up. They start again at midni
 // The key that the owner pasted in Integrations is locked with a key made from the Supabase one, so it needs no other setting.
 // If the Supabase key is ever replaced, the owner pastes the Gemini key again.
 const lock = () => derive('saved-ai-key');
-type KeyId = 'gemini' | 'groq' | 'claude';
-const KEY_NAME = { gemini: 'Gemini', groq: 'Groq', claude: 'Claude' };
+type KeyId = 'gemini' | 'groq';
+const KEY_NAME = { gemini: 'Gemini', groq: 'Groq' };
 const keyRow = async (db: SupabaseClient, id: KeyId) => must(await db.from('ai_keys').select('ciphertext, created_at').eq('id', id).limit(1))[0] as { ciphertext: string; created_at: string } | undefined;
 /** A key that the owner pasted, or null. */
 export async function savedKey(db: SupabaseClient, id: KeyId): Promise<string | null> {

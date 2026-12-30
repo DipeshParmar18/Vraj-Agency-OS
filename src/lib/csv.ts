@@ -10,6 +10,6 @@ function cell(value: string | number | null | undefined) {
 
 /** The leads as a file that Excel and Google Sheets open. */
 export function leadsCsv(leads: Lead[]) {
-  const rows = leads.map((l) => [l.name, l.city, l.phone, l.email, l.website, l.interest, l.score, verdict(l)?.label ?? 'Not scored', l.source_url, l.notes]);
-  return `\uFEFF${[['Business', 'City', 'Phone', 'Email', 'Website', 'Service to offer', 'Score', 'Standing', 'Found on', 'Notes'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
+  const rows = leads.map((l) => [l.company || l.name, l.company && l.company !== l.name ? l.name : '', l.city, l.phone, l.email, l.website, l.interest, l.score, verdict(l)?.label ?? 'Not scored', l.source_url, l.notes]);
+  return `\uFEFF${[['Business', 'Contact', 'City', 'Phone', 'Email', 'Website', 'Service to offer', 'Score', 'Standing', 'Found on', 'Notes'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
 }

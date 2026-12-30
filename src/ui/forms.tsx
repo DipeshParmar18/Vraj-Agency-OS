@@ -8,13 +8,14 @@ import type { Client, Goal, Lead, Task } from '../lib/types.js';
 import { starterTasks, TASK_STAGES } from '../../shared/tasks.js';
 import { sourceById, SOURCES, type SourceId } from '../../shared/metrics.js';
 import { Field, Form, Modal, toast } from './bits.js';
+import { startedText } from './RunTask.js';
 
 const site = (s: string) => (s && !/^https?:\/\//i.test(s) ? `https://${s}` : s);
 const amount = (s: string) => Math.max(0, Number(s) || 0);
 
 /** Starts a task that was just given to an agent. The task is saved already, so a problem is only told. */
 export async function startAssigned(id: string, name: string) {
-  try { await api('agents', { task_id: id }); toast(`${name} is starting on it. The task moves to Review when it is done.`); }
+  try { const { queued } = await api<{ queued?: boolean }>('agents', { task_id: id }); toast(startedText(name, queued)); }
   catch (e) { toast(`Task saved, but ${name} could not start. ${e instanceof Error ? e.message : ''}`); }
   refresh('tasks', 'agent_jobs');
 }
@@ -72,7 +73,7 @@ export function TaskForm({ task, clientId, agentId, onClose }: { task?: Task; cl
         <Field label="Details"><textarea name="details" defaultValue={task?.details} /></Field>
         <div className="two">
           <Field label="Client"><select name="client_id" key={clients.length} defaultValue={task?.client_id ?? clientId ?? ''}><option value="">Agency</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-          <Field label="Assigned to" hint={starts ? 'An agent starts on the task as soon as you save it.' : undefined}><select name="agent_id" defaultValue={task?.agent_id ?? agentId ?? ''}><option value="">You</option>{SPECIALISTS.map((a) => <option key={a.id} value={a.id}>{agentName(a.id)}, {a.service}</option>)}</select></Field>
+          <Field label="Assigned to" hint={starts ? 'The agent starts by itself after you save.' : undefined}><select name="agent_id" defaultValue={task?.agent_id ?? agentId ?? ''}><option value="">You</option>{SPECIALISTS.map((a) => <option key={a.id} value={a.id}>{agentName(a.id)}, {a.service}</option>)}</select></Field>
           <Field label="Priority"><select name="priority" defaultValue={task?.priority ?? 'medium'}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></Field>
           <Field label="Stage"><select name="status" defaultValue={task?.status ?? 'open'}>{TASK_STAGES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
           <Field label="Due date"><input name="due_date" type="date" defaultValue={task?.due_date ?? ''} /></Field>

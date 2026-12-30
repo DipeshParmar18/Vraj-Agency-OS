@@ -12,10 +12,11 @@ export const TASK_STAGES: { id: TaskStage; name: string; hint: string }[] = [
 export const stageName = (id: string) => TASK_STAGES.find((s) => s.id === id)?.name ?? id;
 export const nextStage = (id: TaskStage) => TASK_STAGES[TASK_STAGES.findIndex((s) => s.id === id) + 1];
 
-/** After this long without a result, a task that was handed to Claude can be started again. */
-export const CLAUDE_BUSY_MS = 60 * 60_000;
-export const claudeBusy = (t: { status: string; claude_asked_at?: string | null }) =>
-  t.status === 'in_progress' && Boolean(t.claude_asked_at) && Date.now() - Date.parse(t.claude_asked_at!) < CLAUDE_BUSY_MS;
+interface Handed { status: string; claude_asked_at?: string | null; claude_taken?: boolean }
+/** The task waits until Claude's next hourly look. */
+export const claudeQueued = (t: Handed) => (t.status === 'open' || t.status === 'in_progress') && Boolean(t.claude_asked_at) && !t.claude_taken;
+/** Claude is on the task. After an hour and a half without a result, it can be started again. */
+export const claudeWorks = (t: Handed) => t.status === 'in_progress' && Boolean(t.claude_taken && t.claude_asked_at) && Date.now() - Date.parse(t.claude_asked_at!) < 90 * 60_000;
 
 /** The first tasks of a new project: [title, days until due, priority]. */
 type Starter = [string, number, 'high' | 'medium' | 'low'];

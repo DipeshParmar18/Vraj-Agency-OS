@@ -19,7 +19,7 @@ const web = (url?: string) => (/^https?:/i.test(url ?? '') ? url : undefined);
 export function LeadTable({ leads, title, file }: { leads: Lead[]; title: string; file: string }) {
   const [filter, setFilter] = useState<string>('all');
   const fits = FILTERS.find(([id]) => id === filter)![2];
-  const rows = leads.filter(fits).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.name.localeCompare(b.name));
+  const rows = leads.filter(fits).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (a.company || a.name).localeCompare(b.company || b.name));
   const save = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([leadsCsv(rows)], { type: 'text/csv' }));
@@ -35,7 +35,7 @@ export function LeadTable({ leads, title, file }: { leads: Lead[]; title: string
           <thead><tr><th>Business</th><th>Score</th><th>Phone</th><th>Email</th><th>Links</th></tr></thead>
           <tbody>{rows.map((l) => (
             <tr key={l.id}>
-              <td><Link to={`/sales/leads/${l.id}`}><b>{l.name}</b></Link><span className="muted small">{[l.city, l.interest].filter(Boolean).join(', ')}</span></td>
+              <td><Link to={`/sales/leads/${l.id}`}><b>{l.company || l.name}</b></Link><span className="muted small">{[l.company && l.company !== l.name && l.name, l.city, l.interest].filter(Boolean).join(', ')}</span></td>
               <td><Standing lead={l} /></td>
               <td className="num">{l.phone ? <a href={`tel:${l.phone.replace(/[^\d+]/g, '')}`}>{l.phone}</a> : <span className="muted">None</span>}</td>
               <td>{l.email ? <a href={`mailto:${encodeURIComponent(l.email)}`}>{l.email}</a> : <span className="muted">None</span>}</td>

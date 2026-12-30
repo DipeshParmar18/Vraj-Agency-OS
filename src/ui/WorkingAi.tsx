@@ -4,7 +4,6 @@ import { AI_APPS, appName, START_WORDS, startLink, type AppId } from '../../shar
 import { api, isDemo, refresh, serverCall, store, useQuery } from '../lib/store.js';
 import type { Settings } from '../lib/types.js';
 import { plural } from '../lib/format.js';
-import { ClaudeStart } from './ClaudeStart.js';
 import { KeyForm } from './KeyForm.js';
 import { attempt, Notice, Panel, toast } from './bits.js';
 
@@ -22,10 +21,10 @@ const choose = (app: AppId) => attempt(async () => {
 }, `${appName(app)} now does the agents' work`);
 
 const startAll = () => attempt(async () => {
-  const { started, skipped } = await api<{ started: number; skipped: { title: string; reason: string }[] }>('agents', { start_tasks: true });
+  const { started, queued, skipped } = await api<{ started: number; queued?: boolean; skipped: { title: string; reason: string }[] }>('agents', { start_tasks: true });
   refresh('tasks', 'agent_jobs');
   const left = skipped[0] && `Not started: ${skipped[0].title}. ${skipped[0].reason}${skipped.length > 1 ? ` And ${skipped.length - 1} more.` : ''}`;
-  toast([started ? `Started ${plural(started, 'task')}. Each one moves to Review when it is done.` : !left && 'No task in To do is given to an agent.', left].filter(Boolean).join(' '));
+  toast([started ? queued ? `${plural(started, 'task')} handed to Claude. Work starts within the hour.` : `Started ${plural(started, 'task')}. Each one moves to Review when it is done.` : !left && 'No task in To do is given to an agent.', left].filter(Boolean).join(' '));
 });
 
 /** Chooses which connected AI app does the agents' work, and opens it with the start words typed in. */
@@ -45,19 +44,9 @@ export function WorkingAi({ connect }: { connect?: boolean }) {
               : link ? <a className="btn primary" href={link}><ExternalLink size={15} aria-hidden />Start work in {appName(working)}</a>
               : <button type="button" className="btn primary" onClick={() => attempt(() => navigator.clipboard.writeText(START_WORDS), 'Copied. Paste it in a new Antigravity chat')}><Copy size={15} aria-hidden />Copy the start words</button>}
           </div>
-          {working === 'claude' && here ? <p className="muted small">When you assign a task to an agent, Claude starts on it by itself, on your Claude plan. This button starts every other task in <b>To do</b> that is given to an agent. You can close this page.</p> : working === 'gemini' ? <p className="muted small">Gemini works here in your agency app, on every task in <b>To do</b> that is given to an agent. You can close this page while it works.</p> : <p className="muted small">{link ? 'This opens the app on your computer with the words typed in. Press send there. Or type' : 'Open Antigravity, and in a new chat, type'} <b>{START_WORDS}</b>{link && ' in a new chat yourself'}. Only {appName(working)} can start tasks now.</p>}
+          {working === 'claude' && here ? <p className="muted small">When you assign a task to an agent, Claude starts on it within the hour, from 6 AM to midnight, on your Claude plan. You have nothing to set up. This button also hands over the other tasks in <b>To do</b> that are given to an agent.</p> : working === 'gemini' ? <p className="muted small">Gemini works here in your agency app, on every task in <b>To do</b> that is given to an agent. You can close this page while it works.</p> : <p className="muted small">{link ? 'This opens the app on your computer with the words typed in. Press send there. Or type' : 'Open Antigravity, and in a new chat, type'} <b>{START_WORDS}</b>{link && ' in a new chat yourself'}. Only {appName(working)} can start tasks now.</p>}
         </> : <p className="muted small">Agents do not start on tasks yet. Connect one AI first.</p>}
       </div>
-  );
-  // Claude is connected, so one step is left before it can start by itself.
-  if (connect && !data.gemini && !data.claude_starts && data.apps.some((a) => a.app === 'claude')) return (
-    <Panel title="Let your agents start by themselves" icon={Bot}>
-      <div className="pad stack">
-        <p>Do this once. Then assign a task to an agent, and Claude starts on it. You don't open Claude.</p>
-        <ClaudeStart />
-        <details className="more"><summary>Other ways to work</summary>{choices}</details>
-      </div>
-    </Panel>
   );
   // Without a key here, work would go to another app, which asks before each use of the agency.
   if (connect && !data.gemini && !data.claude_starts) return (
