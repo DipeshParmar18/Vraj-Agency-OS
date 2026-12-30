@@ -34,8 +34,8 @@ interface Run { id: string; agent_id: AgentId; client_id: string | null; task_id
 /** Each call from the app stands alone, so what a search found is kept in the database between calls. */
 function savedMemory(db: SupabaseClient, runId: string): SearchMemory {
   return {
-    async count(kind) {
-      must(await db.from('app_run_steps').insert({ run_id: runId, kind }).select('id'));
+    async count(kind, more = 1) {
+      must(await db.from('app_run_steps').insert(Array.from({ length: more }, () => ({ run_id: runId, kind }))).select('id'));
       const { count, error } = await db.from('app_run_steps').select('id', { count: 'exact', head: true }).eq('run_id', runId).eq('kind', kind);
       if (error) throw new Error(error.message);
       return count ?? 0;
@@ -51,7 +51,7 @@ function savedMemory(db: SupabaseClient, runId: string): SearchMemory {
 async function toolsFor(db: SupabaseClient, run: Run): Promise<Tool[]> {
   const base = { db, agentId: run.agent_id };
   if (run.agent_id === 'jarvis') return [];
-  if (run.agent_id === 'sales') return salesTools({ ...base, client: null }, savedMemory(db, run.id));
+  if (run.agent_id === 'sales') return salesTools({ ...base, client: null, taskId: run.task_id, web: true }, savedMemory(db, run.id));
   return clientTools({ ...base, client: must(await db.from('clients').select('id, website').eq('id', run.client_id!).single()) });
 }
 
@@ -72,6 +72,8 @@ async function notChosen(db: SupabaseClient, app: AppId): Promise<string | null>
   return working === app ? null : `The owner chose ${working ? appName(working) : 'another app'} to do the agents' work, so ${appName(app)} cannot start any now. Tell the owner. They can switch in the agency app, under Tasks, Working AI.`;
 }
 
+const WEB_LEADS = `When the task asks for new leads and the map lists too few, or is busy, search the web with your own tools and read the businesses' own pages. Save what you find with save_web_leads as you go. Giving you the task was the owner's yes to that, so do not ask again and do not put the leads in a file: the owner reads them in the app. If you cannot reach the number asked for, save the real ones and say how many there are. `;
+
 async function startWork(db: SupabaseClient, w: { task_id?: string; agent_id?: AgentId; client_id?: string; instruction?: string }): Promise<string> {
   const task = w.task_id ? must(await db.from('tasks').select('*').eq('id', w.task_id).single()) : null;
   const agent = agentById(task ? task.agent_id : w.agent_id ?? '');
@@ -87,14 +89,14 @@ async function startWork(db: SupabaseClient, w: { task_id?: string; agent_id?: A
   if (task && (claudeWorks(task) || (claudeQueued(task) && !must(await db.from('tasks').update({ claude_taken: true, claude_asked_at: new Date().toISOString() }).eq('id', task.id).eq('claude_taken', false).select('id')).length))) throw new Error('Another run is already doing this task. Skip it.');
   const run = must(await db.from('app_runs').insert({ agent_id: agent.id, client_id, task_id: task?.id ?? null, instruction }).select('id').single());
   if (task) must(await db.from('tasks').update({ status: 'in_progress' }).eq('id', task.id).select('id'));
-  return `work_id: ${run.id}${client_id ? `\nclient_id: ${client_id}` : ''}\nToday is ${new Date().toISOString().slice(0, 10)}.\n\nThe task: ${instruction}\n\nHow ${name} works:\n\n${brief}\n\nIn this app, pass the work_id to each tool that asks for it. ${agent.id === 'jarvis' ? 'Put the whole briefing in the summary of finish_work.' : 'Where the brief asks for a final reply, put it in the summary of finish_work.'}`;
+  return `work_id: ${run.id}${client_id ? `\nclient_id: ${client_id}` : ''}\nToday is ${new Date().toISOString().slice(0, 10)}.\n\nThe task: ${instruction}\n\nHow ${name} works:\n\n${brief}\n\nIn this app, pass the work_id to each tool that asks for it. ${agent.id === 'sales' ? WEB_LEADS : ''}${agent.id === 'jarvis' ? 'Put the whole briefing in the summary of finish_work.' : 'Where the brief asks for a final reply, put it in the summary of finish_work.'}`;
 }
 
 async function finishWork(db: SupabaseClient, workId: string, summary: string, complete: boolean): Promise<string> {
   const now = new Date().toISOString();
   const [run] = must(await db.from('app_runs').update({ finished_at: now }).eq('id', workId).is('finished_at', null).select('*')) as (Run & { created_at: string })[];
   if (!run) throw new Error('This work_id is not open. It may be finished already.');
-  must(await db.from('agent_jobs').insert({ agent_id: run.agent_id, client_id: run.client_id, instruction: run.instruction, status: 'done', result: summary, started_at: run.created_at, finished_at: now }).select('id'));
+  must(await db.from('agent_jobs').insert({ agent_id: run.agent_id, task_id: run.task_id, client_id: run.client_id, instruction: run.instruction, status: 'done', result: summary, started_at: run.created_at, finished_at: now }).select('id'));
   if (run.task_id) must(await db.from('tasks').update({ claude_asked_at: null, claude_taken: false }).eq('id', run.task_id).select('id'));
   // The owner may have moved the task in the meantime. That choice stays.
   if (run.task_id && complete) must(await db.from('tasks').update({ status: 'review' }).eq('id', run.task_id).eq('status', 'in_progress').select('id'));
@@ -140,7 +142,7 @@ export function appServer(db: SupabaseClient, app: AppId): McpServer {
 
   const ofClient = clientTools({ ...nobody, client: { id: '', website: '' } });
   const readPage = ofClient.find((t) => t.name === 'read_web_page')!, checkWebsite = ofClient.find((t) => t.name === 'check_website')!;
-  const sales = salesTools(nobody);
+  const sales = salesTools({ ...nobody, web: true });
   const work = (t: Tool, description = t.description, schema = t.inputSchema as z.ZodObject, readOnly = false) =>
     add(t.name, titled(t.name), description, schema.extend(WORK_ID), readOnly, ({ work_id, ...input }) => useTool(db, work_id, t.name, input));
   work(readPage, "Reads a live page on the website of the client this work is for: title, meta description, headings, schema, links and text.", undefined, true);

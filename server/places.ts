@@ -26,7 +26,7 @@ const text = (value: unknown, most = 200) => (typeof value === 'string' ? value.
 const first = (tags: Record<string, unknown>, ...keys: string[]) => keys.map((k) => text(tags[k]).split(';')[0].trim()).find(Boolean) ?? '';
 
 /** Anyone can edit the map, so a website is kept only when it is a normal web address, not a Google search. */
-function webAddress(value: string) {
+export function webAddress(value: string) {
   if (!value) return '';
   try {
     const u = new URL(/^[a-z][a-z\d+.-]*:/i.test(value) ? value : `https://${value}`);

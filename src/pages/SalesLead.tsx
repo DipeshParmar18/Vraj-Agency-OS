@@ -25,9 +25,10 @@ export function SalesLead() {
     <>
       <Link to="/sales/leads" className="btn plain" style={{ justifySelf: 'start' }}><ArrowLeft size={16} aria-hidden />All leads</Link>
       <Head title={lead.name} actions={<><button className="btn" onClick={() => setEditing(true)}><Pencil size={15} aria-hidden />Edit details</button><Link className="btn" to={`/meetings?lead=${lead.id}`}><CalendarDays size={16} aria-hidden />Plan a meeting</Link><Link className="btn" to={`/proposals?lead=${lead.id}`}><FileText size={16} aria-hidden />Write a proposal</Link></>}>
-        {[lead.company !== lead.name && lead.company, lead.phone, lead.email, lead.interest].filter(Boolean).join(', ') || 'No contact details yet'}
+        {[lead.company !== lead.name && lead.company, lead.city, lead.phone, lead.email, lead.interest].filter(Boolean).join(', ') || 'No contact details yet'}
       </Head>
-      <div className="row"><Standing lead={lead} /><Tag>{STAGES.find(([s]) => s === lead.stage)?.[1]}</Tag><span className="muted small">{verdict(lead)?.why}</span></div>
+      <div className="row"><Standing lead={lead} /><Tag>{STAGES.find(([s]) => s === lead.stage)?.[1]}</Tag><span className="muted small">{verdict(lead)?.why}</span>
+        {lead.task_id && <Link className="small" to={`/tasks/${lead.task_id}`}>Found for a task</Link>}{/^https?:/.test(lead.source_url ?? '') && <a className="small" href={lead.source_url} target="_blank" rel="noopener noreferrer">Where it was found</a>}</div>
       {isHealth(lead) && <Notice tone="warn">This looks like a health business. Offer a fixed fee, never a price per lead or patient. Do not offer patient testimonials or before-and-after photos.</Notice>}
       <Check lead={lead} />
       <Score key={`${lead.score_reason}|${lead.notes}|${hasContact(lead)}`} lead={lead} />

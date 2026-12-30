@@ -165,6 +165,33 @@ describe('working through an AI app', () => {
     expect((await use('finish_work', { work_id: work.id, summary: 'Again again.', completed: true })).error).toBe(true);
   });
 
+  it('saves leads from the web with their source, once each, and shows them with the task', async () => {
+    const [{ id }] = await as(pg, server, "insert into tasks (title, agent_id) values ('Find 3 roofers', 'sales') returning id");
+    const work = await start({ task_id: id });
+    expect(work.text).toContain('save_web_leads');
+    const save = (leads: object[]) => use('save_web_leads', { work_id: work.id, leads });
+    const one = { company: 'Lone Star Roofing & Co', source_url: 'https://lonestar.test/contact', website: 'lonestar.test', phone: '(817) 555-0117', city: 'Fort Worth', interest: 'SEO', seen: 'No enquiry form', score: { need: 2, pay: 2, reach: 1, fit: 2, timing: 0, reason: 'Five offices' } };
+    const first = JSON.parse((await save([one, { ...one, company: 'Lone Star Roofing and Co', website: '', phone: '' }, { company: 'Ghost Roofing', source_url: 'https://list.test/', interest: 'SEO' }, { company: 'Site Only Roofing', source_url: 'https://siteonly.test/', website: 'https://siteonly.test/', interest: 'Website', score: { need: 2, pay: 0, reach: 2, fit: 2, timing: 0, reason: 'x' } }])).text);
+    expect(first.saved.map((l: any) => [l.company, l.score])).toEqual([['Lone Star Roofing & Co', 80], ['Site Only Roofing', 45]]); // no contact, so no points for reach
+    expect(first.skipped.map((l: any) => l.company)).toEqual(['Lone Star Roofing and Co', 'Ghost Roofing']);
+    // The same phone or website is the same business, whatever its name.
+    const again = JSON.parse((await save([{ ...one, company: 'LSR', website: '', phone: '+1 817-555-0117' }, { ...one, company: 'LS Roofers', website: 'https://www.lonestar.test/austin', phone: '' }])).text);
+    expect(again.saved).toEqual([]);
+    expect((await save([{ ...one, source_url: 'javascript:alert(1)' }])).error).toBe(true);
+    expect((await save([{ company: 'No Source', interest: 'SEO', phone: '1' }])).error).toBe(true);
+    expect(await as(pg, server, "select city, source_url, website, notes from leads where task_id = $1 and company like 'Lone%'", [id])).toEqual([{ city: 'Fort Worth', source_url: one.source_url, website: 'https://lonestar.test/', notes: expect.stringContaining('Seen: No enquiry form') }]);
+
+    const many = (from: number) => Array.from({ length: 25 }, (_, i) => ({ company: `Bulk ${from + i}`, source_url: 'https://list.test/', phone: `555 000 ${1000 + from + i}`, interest: 'SEO' }));
+    for (const from of [0, 25, 50]) expect((await save(many(from))).error).toBe(false);
+    expect((await save(many(75))).text).toContain('100 leads at most');
+    expect(await as(pg, server, 'select count(*)::int as n from leads where task_id = $1', [id])).toEqual([{ n: 77 }]);
+
+    await use('finish_work', { work_id: work.id, summary: 'Saved 77 roofers.', completed: true });
+    expect(await as(pg, server, 'select result from agent_jobs where task_id = $1', [id])).toEqual([{ result: 'Saved 77 roofers.' }]);
+    await as(pg, server, 'delete from tasks where id = $1', [id]);
+    expect(await as(pg, server, "select count(*)::int as n from leads where company like 'Bulk%'")).toEqual([{ n: 75 }]); // the leads stay
+  });
+
   it('keeps client work on its client, and respects the owner', async () => {
     expect((await start({ agent_id: 'seo', instruction: 'Titles' })).text).toContain('which client');
     const work = await start({ agent_id: 'seo', client_id: clientId, instruction: 'Titles' });
