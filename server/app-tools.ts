@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { AGENTS, agentById, type AgentId } from '../shared/agents.js';
 import { appName, type AppId } from '../shared/apps.js';
-import { claudeBusy } from '../shared/tasks.js';
+import { claudeQueued, claudeWorks } from '../shared/tasks.js';
 import type { Place } from '../shared/places.js';
 import { workingNow } from './app-links.js';
 import { must } from './http.js';
@@ -83,8 +83,8 @@ async function startWork(db: SupabaseClient, w: { task_id?: string; agent_id?: A
   if (!setting.enabled) throw new Error(`${name} is switched off. The owner can turn it on in the app, under Agents.`);
   const instruction = [task && taskText(task), w.instruction].filter(Boolean).join('\n') || agent.defaultTask;
   const brief = await systemPrompt(db, agent, 'job');
-  // The app may have started more than one Claude run. Only the first to come takes the task.
-  if (task && claudeBusy(task) && !must(await db.from('tasks').update({ claude_taken: true }).eq('id', task.id).eq('claude_taken', false).select('id')).length) throw new Error('Another run is already doing this task. Skip it.');
+  // Two runs can come for the same task. Only the first one gets it.
+  if (task && (claudeWorks(task) || (claudeQueued(task) && !must(await db.from('tasks').update({ claude_taken: true, claude_asked_at: new Date().toISOString() }).eq('id', task.id).eq('claude_taken', false).select('id')).length))) throw new Error('Another run is already doing this task. Skip it.');
   const run = must(await db.from('app_runs').insert({ agent_id: agent.id, client_id, task_id: task?.id ?? null, instruction }).select('id').single());
   if (task) must(await db.from('tasks').update({ status: 'in_progress' }).eq('id', task.id).select('id'));
   return `work_id: ${run.id}${client_id ? `\nclient_id: ${client_id}` : ''}\nToday is ${new Date().toISOString().slice(0, 10)}.\n\nThe task: ${instruction}\n\nHow ${name} works:\n\n${brief}\n\nIn this app, pass the work_id to each tool that asks for it. ${agent.id === 'jarvis' ? 'Put the whole briefing in the summary of finish_work.' : 'Where the brief asks for a final reply, put it in the summary of finish_work.'}`;
@@ -107,7 +107,7 @@ const listTasks = async (db: SupabaseClient, app: AppId) => {
     db.from('tasks').select('id, title, details, status, priority, due_date, agent_id, client_id, claude_asked_at, claude_taken').order('created_at', { ascending: false }).limit(200),
     db.from('clients').select('id, name'), db.from('agent_settings').select('agent_id, name'),
   ]);
-  const start_now = must(tasks).filter((t) => claudeBusy(t) && !t.claude_taken).sort((a, b) => a.claude_asked_at.localeCompare(b.claude_asked_at)).map((t) => ({ task_id: t.id, title: t.title }));
+  const start_now = must(tasks).filter(claudeQueued).sort((a, b) => a.claude_asked_at.localeCompare(b.claude_asked_at)).map((t) => ({ task_id: t.id, title: t.title }));
   const rows = must(tasks).map(({ agent_id, client_id, id, claude_asked_at: _, claude_taken: __, ...t }) => ({
     task_id: id, ...t, client: must(clients).find((c) => c.id === client_id)?.name ?? null, agent_id,
     for: agent_id ? must(team).find((a) => a.agent_id === agent_id)?.name || agentById(agent_id)?.name : 'the owner',

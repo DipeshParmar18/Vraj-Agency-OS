@@ -98,15 +98,9 @@ In the app, open **Integrations, Connect your AI**, pick one and follow its step
 
 **Run.** Each task that is given to an agent has a **Run** button, on the board and in the list. It starts that agent here in the app, on the Gemini key. While it works, the task shows each step. If nothing is set up, **Run** asks for the one missing step and then starts. Work done here never needs permission in Claude or another app. Connecting Gemini also makes it the **Working AI**; you can switch back.
 
-**Start by itself.** When you assign a task to an agent, the agent starts at once, with Gemini or with Claude. Starter tasks and follow-up reminders wait for **Run**, so a new client does not start ten runs at the same time.
+**Start by itself.** When you assign a task to an agent, it starts without another step: at once with Gemini, and within the hour with Claude. Starter tasks and follow-up reminders wait for **Run**, so a new client does not start ten runs at the same time.
 
-For Claude, the app starts a [scheduled task](https://code.claude.com/docs/en/routines) in your Claude account, which works through the agency connector. This needs a paid Claude plan (Pro or higher) and has no extra cost: each run counts towards the plan's limits, with at most 30 starts an hour. Anthropic calls this feature a research preview, so it can change. To set it up once:
-
-1. In Claude, create a scheduled task named **Agency tasks from the app**, with only the agency connector and this text: *Call list_tasks on the agency connector. For each task in start_now, one at a time, call start_work with its task_id, follow the brief it returns, and call finish_work. Call list_tasks again and repeat until start_now is empty. If start_now is empty at the start, stop. Use only this connector. Never send or publish anything.*
-2. Edit it, add an **API** trigger, and press **Generate token**.
-3. In the app, open **Integrations, Claude** and paste the Fire URL and the token. The app saves them encrypted, and the token can only start that one task.
-
-If a run needs your permission for the connector, set its tools to **Always allow** in Claude, under **Customize, Connectors**. A task shows **Claude is working** with a link to watch it. If there is no result after an hour, **Run** comes back. If Claude cannot start, the task goes back to **To do** and the app says why.
+With Claude, the task goes into a queue. A [scheduled task](https://code.claude.com/docs/en/routines) in your Claude account looks at the queue every hour from 6 AM to midnight, India time, through the agency connector (`start_now` in `list_tasks`), does what is there, and moves each task to **Review**. It works on your Claude plan and counts towards its limits. If Claude has worked on a task for an hour and a half without a result, **Run** comes back.
 
 **Senior check.** Before a task moves to **Review**, a second AI call scores the work from 1 to 10. Below 7, the agent improves its drafts, at most twice. You see the last score and its reason. If the check cannot run, you get the work without a score. It applies to work done inside this app, and uses a few more of the day's requests.
 
